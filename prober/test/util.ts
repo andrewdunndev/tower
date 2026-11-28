@@ -50,7 +50,7 @@ export function mailbox() {
 				const to = (message as unknown as { to: string }).to;
 				box.sends++;
 				box.subjects.push(/^Subject: (.*)$/m.exec(raw)?.[1] ?? "");
-				box.bodies.push(raw.split("\r\n\r\n")[1] ?? "");
+				box.bodies.push(raw.slice(raw.indexOf("\r\n\r\n") + 4));
 				box.to.push(/^To: (.*)$/m.exec(raw)?.[1] === to ? to : `mismatch: ${to}`);
 				if (box.failing || box.failFor.has(to)) throw Object.assign(new Error("send failed"), { code: box.code });
 				return { messageId: "test" };

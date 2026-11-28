@@ -1,5 +1,6 @@
 default:
   interruptible: true
+  tags: [anvil, grindstone]
 
 workflow:
   auto_cancel:

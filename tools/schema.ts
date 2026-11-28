@@ -208,6 +208,17 @@ export const instanceSchema = z
 			.string()
 			.regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'use a UTC time of day such as "07:30".')
 			.default("12:00"),
+		timezone: z
+			.string()
+			.refine((zone) => {
+				try {
+					new Intl.DateTimeFormat("en-US", { timeZone: zone });
+					return true;
+				} catch {
+					return false;
+				}
+			}, 'use an IANA time zone name such as "America/Detroit".')
+			.default("UTC"),
 	})
 	.superRefine((inst, ctx) => {
 		const seen = new Set<string>();

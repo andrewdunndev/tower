@@ -94,8 +94,17 @@ function relaySummary(relay: Relay, rows: Pending[]): [subject: string, text: st
 	return [`ALERTS: ${clip(relay.name)}: ${latest.size} changed`, `${lines.join("\n")}\n`];
 }
 
+export interface Item {
+	title: string;
+	n: number;
+	first: number;
+	last: number;
+	open: boolean;
+}
+
 export interface Attention {
 	lines: string[];
+	items: Item[];
 	need: number;
 	up: number;
 	total: number;
@@ -104,16 +113,125 @@ export interface Attention {
 	dead: number;
 }
 
-export const NONE: Attention = { lines: [], need: 0, up: 0, total: 0, closed: 0, sent: 0, dead: 0 };
+export const NONE: Attention = { lines: [], items: [], need: 0, up: 0, total: 0, closed: 0, sent: 0, dead: 0 };
+
+const WIDTH = 63;
+const ITEM_LINES = 50;
+const WARNING = /^(.+) logged (\d+) warnings?$/;
+
+// Wraps at spaces to under 64 characters; a word too long for a line is split.
+function wrap(head: string, text: string, rest = "  "): string[] {
+	const out: string[] = [];
+	let cur = head;
+	for (let w of text.split(" ")) {
+		for (;;) {
+			const bare = cur.length === (out.length ? rest.length : head.length);
+			const sep = bare ? "" : " ";
+			if (cur.length + sep.length + w.length <= WIDTH) {
+				cur += sep + w;
+				break;
+			}
+			if (!bare) {
+				out.push(cur);
+				cur = rest;
+				continue;
+			}
+			const cut = WIDTH - cur.length;
+			out.push(cur + w.slice(0, cut));
+			cur = rest;
+			w = w.slice(cut);
+			if (w === "") break;
+		}
+	}
+	if (cur.length > (out.length ? rest.length : head.length)) out.push(cur);
+	return out;
+}
+
+// A percent reads as a whole number; any other long float keeps two decimals.
+const round = (s: string) =>
+	s
+		.replace(/(\d+\.\d+)%/g, (_, n) => `${Math.round(Number(n))}%`)
+		.replace(/\d+\.\d{4,}/g, (n) => String(Number(Number(n).toFixed(2))));
+
+function clock(zone: string) {
+	const stamp = new Intl.DateTimeFormat("en-US", {
+		timeZone: zone,
+		weekday: "short",
+		year: "numeric",
+		month: "2-digit",
+		day: "2-digit",
+		hour: "2-digit",
+		minute: "2-digit",
+		hourCycle: "h23",
+	});
+	const parts = (t: number) => Object.fromEntries(stamp.formatToParts(t).map((p) => [p.type, p.value]));
+	const time = (t: number) => {
+		const p = parts(t);
+		return { day: `${p.year}-${p.month}-${p.day}`, wd: p.weekday, hm: `${p.hour}:${p.minute}` };
+	};
+	const date = new Intl.DateTimeFormat("en-US", { timeZone: zone, weekday: "short", month: "short", day: "numeric" });
+	const name = new Intl.DateTimeFormat("en-US", { timeZone: zone, timeZoneName: "short" });
+	return {
+		at: (t: number) => {
+			const p = time(t);
+			return `${p.wd} ${p.hm}`;
+		},
+		span: (a: number, b: number) => {
+			const x = time(a);
+			const y = time(b);
+			if (x.day !== y.day) return `${x.wd} ${x.hm}-${y.wd} ${y.hm}`;
+			return x.hm === y.hm ? `${x.wd} ${x.hm}` : `${x.wd} ${x.hm}-${y.hm}`;
+		},
+		date: (t: number) => date.format(t).replace(",", ""),
+		zone: (t: number) => name.formatToParts(t).find((p) => p.type === "timeZoneName")?.value ?? zone,
+	};
+}
+
+function body(config: Instance, p: Pending, a: Attention): string[] {
+	const c = clock(config.timezone);
+	const text = (i: Item) => round(clip(line(i.title), 120));
+	const bullet = (title: string, timing?: string) => [...wrap("- ", title), ...(timing ? wrap("  ", timing) : [])];
+	const open = a.items.filter((i) => i.open).sort((x, y) => y.first - x.first);
+	const closed = a.items.filter((i) => !i.open).sort((x, y) => y.last - x.last);
+	const warnings = closed.filter((i) => WARNING.test(text(i)));
+	const resolved = closed.filter((i) => !WARNING.test(text(i)));
+	const out = [`${clip(config.title)} - ${c.date(p.at)} - ${a.need === 0 ? "all up" : `${a.need} need attention`}`];
+	out.push(`Times ${c.zone(p.at)}.`);
+	if (a.lines.length || open.length) {
+		out.push("", "NEEDS ATTENTION");
+		for (const l of a.lines) out.push(...wrap("- ", clip(line(l), 300)));
+		for (const i of open.slice(0, ITEM_LINES))
+			out.push(...bullet(text(i), `${i.n > 1 ? `fired ${i.n}x, ` : ""}open since ${c.at(i.first)}`));
+		if (open.length > ITEM_LINES) out.push(`  and ${open.length - ITEM_LINES} more`);
+	}
+	if (resolved.length || warnings.length) {
+		out.push("", "RESOLVED SINCE LAST DIGEST");
+		for (const i of resolved.slice(0, ITEM_LINES)) {
+			const lone = i.n <= 1 && c.span(i.first, i.last).length <= 9;
+			out.push(
+				...(lone
+					? bullet(`${text(i)}, ${c.span(i.first, i.last)}`)
+					: bullet(text(i), `${i.n > 1 ? `${i.n}x, ` : ""}${c.span(i.first, i.last)}`)),
+			);
+		}
+		if (resolved.length > ITEM_LINES) out.push(`  and ${resolved.length - ITEM_LINES} more`);
+		if (warnings.length) {
+			const names = warnings
+				.map((i) => ({ m: text(i).match(WARNING) as RegExpMatchArray, n: i.n }))
+				.sort((x, y) => Number(y.m[2]) - Number(x.m[2]))
+				.map(({ m, n }) => `${m[1]} ${m[2]}${n > 1 ? ` (${n}x)` : ""}`);
+			out.push(...wrap("- ", `Warnings logged: ${names.join(", ")}`));
+		}
+	}
+	out.push("", ...wrap("", `${a.up}/${a.total} checks up - ${a.closed} relay keys fired and closed`));
+	out.push(`Mail: ${a.sent} sent, ${a.dead} dead`);
+	return out;
+}
 
 function digest(config: Instance, p: Pending, a: Attention): [string, string] {
 	const day = new Date(p.at).toISOString().slice(0, 10);
 	const title = `DIGEST: ${clip(config.title)} ${day}`;
-	const summary = `Checked ${a.up}/${a.total} checks up. Relay keys fired and closed: ${a.closed}. Mail: ${a.sent} sent, ${a.dead} dead.`;
-	return [
-		`${title}: ${a.need === 0 ? "all up" : `${a.need} need attention`}`,
-		`${[...a.lines.map((l) => clip(line(l), 300)), summary].join("\n")}\n`,
-	];
+	return [`${title}: ${a.need === 0 ? "all up" : `${a.need} need attention`}`, `${body(config, p, a).join("\n")}\n`];
 }
 
 export function compose(
