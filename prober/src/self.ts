@@ -1,12 +1,11 @@
 import { allowance } from "../../tools/budget.ts";
 import type { Instance } from "../../tools/schema.ts";
 import { d1Latch, type Latch, memoryLatch, REPEAT_HOURS, selfAlert } from "./latch.ts";
-import type { Attention } from "./mail.ts";
+import type { Attention, Item } from "./mail.ts";
 import { MAX_KEYS } from "./relay.ts";
 import { DEPLOY_GRACE_MS, interval, STUCK_PREFIX, selfName, staleWindow } from "./status.ts";
 
 const HEALTH_FLOOR_MS = 5 * 60_000;
-const TALLY_LINES = 50;
 const TITLE_CLIP = 120;
 
 type Version = { id: string; timestamp?: string };
@@ -143,16 +142,14 @@ function stuckWrites(db: D1Database, config: Instance, t: number): D1PreparedSta
 	];
 }
 
-const stamp = (t: number) => new Date(t).toISOString().slice(5, 16).replace("T", " ");
-
 export async function attention(db: D1Database, config: Instance): Promise<Attention> {
 	const [down, open, fired, mail, flags, sent] = await db.batch<Record<string, string | number>>([
 		db.prepare(`SELECT "check" AS id FROM state WHERE avail = 0`),
 		db.prepare(
-			`SELECT k.relay AS id, k.title FROM relay_keys k WHERE NOT EXISTS (SELECT 1 FROM relay_fired f WHERE f.relay = k.relay AND f."key" = k."key") ORDER BY k.relay, k.since`,
+			`SELECT k.relay AS id, k."key" AS key, k.title, k.since FROM relay_keys k WHERE NOT EXISTS (SELECT 1 FROM relay_fired f WHERE f.relay = k.relay AND f."key" = k."key") ORDER BY k.relay, k.since`,
 		),
 		db.prepare(
-			`SELECT f.relay AS id, f.title, f.n, f.first_at, f.last_at, EXISTS (SELECT 1 FROM relay_keys k WHERE k.relay = f.relay AND k."key" = f."key") AS open FROM relay_fired f ORDER BY f.first_at, f.rowid`,
+			`SELECT f.relay AS id, f."key" AS key, f.title, f.n, f.first_at, f.last_at, EXISTS (SELECT 1 FROM relay_keys k WHERE k.relay = f.relay AND k."key" = f."key") AS open FROM relay_fired f ORDER BY f.first_at, f.rowid`,
 		),
 		db.prepare(
 			`SELECT COALESCE(SUM(dead = 0), 0) AS unsent, COALESCE(SUM(dead), 0) AS dead FROM outbox WHERE kind <> 'digest' AND (dead = 1 OR attempts > 0)`,
@@ -168,19 +165,31 @@ export async function attention(db: D1Database, config: Instance): Promise<Atten
 	]);
 	const listed = new Set(config.relays.filter((r) => !r.maintenance).map((r) => r.id));
 	const downChecks = down.results.filter((r) => config.checks.some((c) => c.id === r.id));
-	const tally = fired.results.filter((r) => names.has(String(r.id)));
-	const tallied = tally
-		.slice(0, TALLY_LINES)
-		.map(
-			(r) =>
-				`${String(r.title).slice(0, TITLE_CLIP)}: fired ${r.n}, first ${stamp(Number(r.first_at))}Z, last ${stamp(Number(r.last_at))}Z, ${r.open ? "open" : "closed"}`,
-		);
-	const more = tally.length - tallied.length;
-	const standing = tally.filter((r) => r.open === 1).length;
-	const before = [
-		...down.results.flatMap((r) => (names.has(String(r.id)) ? [`DOWN: ${names.get(String(r.id))}`] : [])),
-		...open.results.flatMap((r) => (listed.has(String(r.id)) ? [`OPEN: ${names.get(String(r.id))}: ${r.title}`] : [])),
-	];
+	const kept = new Map<string, Item>();
+	for (const r of fired.results) {
+		if (names.has(String(r.id)))
+			kept.set(`${r.id}\0${r.key}`, {
+				title: String(r.title).slice(0, TITLE_CLIP),
+				n: Number(r.n),
+				first: Number(r.first_at),
+				last: Number(r.last_at),
+				open: r.open === 1,
+			});
+	}
+	for (const r of open.results) {
+		const id = `${r.id}\0${r.key}`;
+		if (listed.has(String(r.id)) && !kept.has(id))
+			kept.set(id, {
+				title: String(r.title).slice(0, TITLE_CLIP),
+				n: 0,
+				first: Number(r.since),
+				last: Number(r.since),
+				open: true,
+			});
+	}
+	const items = [...kept.values()];
+	const standing = items.filter((i) => i.open).length;
+	const before = down.results.flatMap((r) => (names.has(String(r.id)) ? [`DOWN: ${names.get(String(r.id))}`] : []));
 	const after = flags.results.flatMap((r) => {
 		const key = String(r.key);
 		const relay = key.startsWith("full:") ? names.get(key.slice(5)) : undefined;
@@ -191,11 +200,12 @@ export async function attention(db: D1Database, config: Instance): Promise<Atten
 	if (unsent > 0) after.push(`MAIL: ${unsent} unsent`);
 	if (dead > 0) after.push(`MAIL: ${dead} dead`);
 	return {
-		lines: [...before, ...tallied, ...(more > 0 ? [`and ${more} more`] : []), ...after],
+		lines: [...before, ...after],
+		items,
 		need: before.length + after.length + standing,
 		up: config.checks.length - downChecks.length,
 		total: config.checks.length,
-		closed: tally.length - standing,
+		closed: items.length - standing,
 		sent: Number(sent.results[0].n),
 		dead,
 	};

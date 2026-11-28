@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The `DIGEST` body is restructured to read at a glance: `NEEDS ATTENTION` first, then `RESOLVED IN THE LAST 24H`, then the summary, which still ends the body. Each entry is a title line and an indented timing line, every line under 64 characters. A key is listed once, by relay and `deduplication_key`, so the count matches the open items. Closed `<service> logged <n> warnings` keys fold into one `Warnings logged:` line. A percent in a title shows as a whole number. The subject is unchanged. The `OPEN: <relay>:` and `<title>: fired ...` line formats are gone, and the summary reads `<up>/<total> checks up - <n> relay keys fired and closed` and `Mail: <sent> sent, <dead> dead`.
+- New optional `timezone` (an IANA name, default `UTC`) sets the zone of the times in the digest body. `digest` stays UTC.
+
 ## 0.10.0 (2026-11-24)
 
 - Latency (p50, p95 and the 24-hour chart) moves from D1 to the `Ticker` object's own SQLite, which keeps 24 hours of raw samples and answers from them; the prober no longer writes `samples` to D1, and the status page no longer reads it. This cuts the D1 read from about 210M rows a day. State, history and mail stay in D1. Deploy in order, as `npm run deploy` does: migrate (`0006` adds `state.recent`, the last 5 ok times behind `slow_ms`; `0007` adds `events_check_at`), then the prober, then the page. Latency reads blank for at most 1 minute plus the page's 30 second cache after the prober deploys, then covers only the time since and fills to the full 24 hours; uptime, days, state, events and mail are unaffected. Rolling back to 0.9.0 is safe: D1 `samples` still exists, and 0.9.0 ignores `recent`; latency then shows only the time since the rollback. The unused D1 `samples` rows are dropped in a later release.

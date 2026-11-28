@@ -80,7 +80,9 @@ describe("digest", () => {
 		const { runEnv, box } = mailbox();
 		await tick(runEnv, config, at(7, 30), at(7, 30), respond(200));
 		expect(box.subjects).toEqual(["DIGEST: Example 2026-10-08: all up"]);
-		expect(box.bodies[0]).toBe("Checked 1/1 checks up. Relay keys fired and closed: 0. Mail: 0 sent, 0 dead.\r\n");
+		expect(box.bodies[0]).toBe(
+			"Example - Thu Oct 8 - all up\r\nTimes UTC.\r\n\r\n1/1 checks up - 0 relay keys fired and closed\r\nMail: 0 sent, 0 dead\r\n",
+		);
 	});
 
 	it("lists a fired-and-resolved relay key by title, counts it, and resets the sent count", async () => {
@@ -101,7 +103,7 @@ describe("digest", () => {
 		const digest = box.bodies.at(-1)?.replaceAll("\r\n", "\n");
 		expect(box.subjects.at(-1)).toBe("DIGEST: Example 2026-10-08: 1 need attention");
 		expect(digest).toBe(
-			"OPEN: Push: Disk full\nDisk full: fired 1, first 10-08 06:00Z, last 10-08 06:00Z, closed\nChecked 1/1 checks up. Relay keys fired and closed: 1. Mail: 1 sent, 0 dead.\n",
+			"Example - Thu Oct 8 - 1 need attention\nTimes UTC.\n\nNEEDS ATTENTION\n- Disk full\n  open since Thu 07:25\n\nRESOLVED IN THE LAST 24H\n- Disk full, Thu 06:00\n\n1/1 checks up - 1 relay keys fired and closed\nMail: 1 sent, 0 dead\n",
 		);
 		expect(await all("SELECT value FROM meta WHERE key = 'sent'")).toEqual([{ value: "0" }]);
 	});
@@ -138,21 +140,32 @@ describe("digest", () => {
 			),
 		]);
 		const report = await attention(env.DB, config);
-		expect(report.lines).toEqual([
-			"DOWN: Web",
-			"OPEN: Alerts: disk full",
-			"SELF-CHECK: Cloudflare API token",
-			"MAIL: 1 unsent",
-			"MAIL: 1 dead",
-		]);
+		expect(report.lines).toEqual(["DOWN: Web", "SELF-CHECK: Cloudflare API token", "MAIL: 1 unsent", "MAIL: 1 dead"]);
+		expect(report.items).toMatchObject([{ title: "disk full", open: true }]);
 		const row = { check: "", at: at(7, 30), key: "digest", kind: "digest", since: null, reason: null } as const;
-		expect(compose(config, [row], report)).toEqual([
-			"DIGEST: Example 2026-10-08: 5 need attention",
-			`${report.lines.join("\n")}\nChecked 0/1 checks up. Relay keys fired and closed: 0. Mail: 2 sent, 1 dead.\n`,
-		]);
-		expect(compose(config, [row], { ...report, lines: [], need: 0, up: 1, sent: 0, dead: 0 })).toEqual([
+		const [subject, text] = compose(config, [row], report) ?? [];
+		expect(subject).toBe("DIGEST: Example 2026-10-08: 5 need attention");
+		expect(text).toBe(
+			[
+				"Example - Thu Oct 8 - 5 need attention",
+				"Times UTC.",
+				"",
+				"NEEDS ATTENTION",
+				"- DOWN: Web",
+				"- SELF-CHECK: Cloudflare API token",
+				"- MAIL: 1 unsent",
+				"- MAIL: 1 dead",
+				"- disk full",
+				"  open since Thu 07:01",
+				"",
+				"0/1 checks up - 0 relay keys fired and closed",
+				"Mail: 2 sent, 1 dead",
+				"",
+			].join("\n"),
+		);
+		expect(compose(config, [row], { ...report, lines: [], items: [], need: 0, up: 1, sent: 0, dead: 0 })).toEqual([
 			"DIGEST: Example 2026-10-08: all up",
-			"Checked 1/1 checks up. Relay keys fired and closed: 0. Mail: 0 sent, 0 dead.\n",
+			"Example - Thu Oct 8 - all up\nTimes UTC.\n\n1/1 checks up - 0 relay keys fired and closed\nMail: 0 sent, 0 dead\n",
 		]);
 	});
 });

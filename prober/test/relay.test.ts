@@ -241,7 +241,7 @@ describe("verbatim mail", () => {
 		});
 		await incident(runEnv, quiet, TOKEN, payload({ title }), T0);
 		expect(await all("SELECT title FROM relay_fired")).toEqual([{ title }]);
-		expect((await attention(env.DB, quiet)).lines[0].startsWith(`${title}: fired 1`)).toBe(true);
+		expect((await attention(env.DB, quiet)).items).toMatchObject([{ title, n: 1, open: true }]);
 	});
 
 	it("rejects a blank or whitespace-only title", async () => {
@@ -488,7 +488,7 @@ describe("digest_only relay", () => {
 		await tick(runEnv, quiet, at(12, 0), respond(200));
 		const [digest] = digests(box);
 		expect(box.subjects).toHaveLength(1);
-		expect(digest).toContain("Disk full: fired 2, first 10-08 09:00Z, last 10-08 09:30Z, closed\n");
+		expect(digest).toContain("- Disk full\n  2x, Thu 09:00-09:30\n");
 		expect(await all("SELECT * FROM relay_fired")).toEqual([]);
 		await tick(runEnv, quiet, at(12, 0, 1), respond(200));
 		expect(digests(box)[1]).not.toContain("Disk full");
@@ -502,7 +502,7 @@ describe("digest_only relay", () => {
 		await post(runEnv, {}, at(11, 55));
 		await tick(runEnv, quiet, at(12, 0), respond(200));
 		expect(box.subjects).toEqual(["DIGEST: Example 2026-10-08: 1 need attention"]);
-		expect(digests(box)[0]).toContain("Disk full: fired 1, first 10-08 09:00Z, last 10-08 11:55Z, open\n");
+		expect(digests(box)[0]).toContain("NEEDS ATTENTION\n- Disk full\n  open since Thu 09:00\n");
 		expect(digests(box)[0]).not.toContain("OPEN:");
 	});
 
@@ -515,7 +515,7 @@ describe("digest_only relay", () => {
 		expect(await all("SELECT n FROM relay_fired")).toEqual([{ n: 1 }]);
 		box.failing = false;
 		await tick(runEnv, quiet, at(12, 1), respond(200));
-		expect(digests(box).at(-1)).toContain("Disk full: fired 1");
+		expect(digests(box).at(-1)).toContain("- Disk full, Thu 09:00\n");
 		expect(await all("SELECT n FROM relay_fired")).toEqual([]);
 	});
 
@@ -537,15 +537,15 @@ describe("digest_only relay", () => {
 		await post(runEnv, { title: "Disk at 52 C on host-1" }, at(9, 5));
 		await post(runEnv, { status: "resolved", title: "Disk at 50 C" }, at(9, 10));
 		await tick(runEnv, quiet, at(12, 0), respond(200));
-		expect(digests(box)[0]).toContain("Disk at 52 C on host-1: fired 1");
-		expect(digests(box)[0]).not.toContain("Disk at 50 C:");
+		expect(digests(box)[0]).toContain("- Disk at 52 C on host-1\n  Thu 09:00-09:05\n");
+		expect(digests(box)[0]).not.toContain("Disk at 50 C\n");
 	});
 
 	it("starts the digest line with the title and never shows the description", async () => {
 		const { runEnv, box } = mailbox();
 		await post(runEnv, { title: "logged 165 warnings", description: "Group: x\nmore" }, at(9, 0));
 		await tick(runEnv, quiet, at(12, 0), respond(200));
-		expect(digests(box)[0].startsWith("logged 165 warnings: fired 1")).toBe(true);
+		expect(digests(box)[0]).toContain("- logged 165 warnings, Thu 09:00\n");
 		expect(digests(box)[0]).not.toContain("Group:");
 	});
 
@@ -554,7 +554,7 @@ describe("digest_only relay", () => {
 		await lasting(runEnv, {}, at(9, 0));
 		await tick(runEnv, patient, at(12, 0), respond(200));
 		await tick(runEnv, patient, at(12, 0, 1), respond(200));
-		expect(digests(box)[1]).toContain("OPEN: Alerts: Disk full\n");
+		expect(digests(box)[1]).toContain("- Disk full\n  open since Thu 09:00\n");
 		expect(box.subjects[1]).toBe("DIGEST: Example 2026-10-09: 1 need attention");
 		await lasting(runEnv, { status: "resolved" }, at(13, 0, 1));
 		await tick(runEnv, patient, at(12, 0, 2), respond(200));
@@ -567,7 +567,7 @@ describe("digest_only relay", () => {
 		await lasting(runEnv, { deduplication_key: "k2", title: "Gone" }, at(9, 1));
 		await lasting(runEnv, { deduplication_key: "k2", title: "Gone", status: "resolved" }, at(9, 2));
 		await tick(runEnv, patient, at(12, 0), respond(200));
-		expect(digests(box)[0]).toContain("Relay keys fired and closed: 1.");
+		expect(digests(box)[0]).toContain("checks up - 1 relay keys fired and closed\n");
 	});
 
 	it("drops tally rows of a removed relay and rows idle for more than 7 days", async () => {
@@ -608,8 +608,8 @@ describe("digest_only relay", () => {
 		const { runEnv, box } = mailbox();
 		for (let i = 0; i < 60; i++) await post(runEnv, { deduplication_key: `k${i}`, title: `T${i}` }, at(9, 0));
 		await tick(runEnv, quiet, at(12, 0), respond(200));
-		expect(digests(box)[0]).toContain("and 10 more\n");
-		expect(digests(box)[0].match(/: fired 1,/g)).toHaveLength(50);
+		expect(digests(box)[0]).toContain("  and 10 more\n");
+		expect(digests(box)[0].match(/^- T\d+, Thu 09:00$/gm)).toHaveLength(50);
 	});
 });
 
