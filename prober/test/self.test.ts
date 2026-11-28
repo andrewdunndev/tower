@@ -103,7 +103,7 @@ describe("digest", () => {
 		const digest = box.bodies.at(-1)?.replaceAll("\r\n", "\n");
 		expect(box.subjects.at(-1)).toBe("DIGEST: Example 2026-10-08: 1 need attention");
 		expect(digest).toBe(
-			"Example - Thu Oct 8 - 1 need attention\nTimes UTC.\n\nNEEDS ATTENTION\n- Disk full\n  open since Thu 07:25\n\nRESOLVED IN THE LAST 24H\n- Disk full, Thu 06:00\n\n1/1 checks up - 1 relay keys fired and closed\nMail: 1 sent, 0 dead\n",
+			"Example - Thu Oct 8 - 1 need attention\nTimes UTC.\n\nNEEDS ATTENTION\n- Disk full\n  open since Thu 07:25\n\nRESOLVED SINCE LAST DIGEST\n- Disk full, Thu 06:00\n\n1/1 checks up - 1 relay keys fired and closed\nMail: 1 sent, 0 dead\n",
 		);
 		expect(await all("SELECT value FROM meta WHERE key = 'sent'")).toEqual([{ value: "0" }]);
 	});

@@ -50,7 +50,7 @@ describe("digest body", () => {
 
 	it("lists open items before closed ones, each in its own section, newest first", () => {
 		const open = text.indexOf("NEEDS ATTENTION");
-		const done = text.indexOf("RESOLVED IN THE LAST 24H");
+		const done = text.indexOf("RESOLVED SINCE LAST DIGEST");
 		expect(open).toBeGreaterThan(-1);
 		expect(done).toBeGreaterThan(open);
 		const head = text.slice(open, done);
@@ -103,7 +103,7 @@ describe("digest body", () => {
 		const [s, t] = render(detroit, report(items.slice(3)));
 		expect(s).toBe("DIGEST: Example status 2026-11-28: all up");
 		expect(t).not.toContain("NEEDS ATTENTION");
-		expect(t).toContain("RESOLVED IN THE LAST 24H");
+		expect(t).toContain("RESOLVED SINCE LAST DIGEST");
 	});
 });
 

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- The `DIGEST` body is restructured to read at a glance: `NEEDS ATTENTION` first, then `RESOLVED IN THE LAST 24H`, then the summary, which still ends the body. Each entry is a title line and an indented timing line, every line under 64 characters. A key is listed once, by relay and `deduplication_key`, so the count matches the open items. Closed `<service> logged <n> warnings` keys fold into one `Warnings logged:` line. A percent in a title shows as a whole number. The subject is unchanged. The `OPEN: <relay>:` and `<title>: fired ...` line formats are gone, and the summary reads `<up>/<total> checks up - <n> relay keys fired and closed` and `Mail: <sent> sent, <dead> dead`.
+- The `DIGEST` body is restructured to read at a glance: `NEEDS ATTENTION` first, then `RESOLVED SINCE LAST DIGEST`, then the summary, which still ends the body. Each entry is a title line and an indented timing line, every line under 64 characters. A key is listed once, by relay and `deduplication_key`, so the count matches the open items. Closed `<service> logged <n> warnings` keys fold into one `Warnings logged:` line. A percent in a title shows as a whole number. The subject is unchanged. The `OPEN: <relay>:` and `<title>: fired ...` line formats are gone, and the summary reads `<up>/<total> checks up - <n> relay keys fired and closed` and `Mail: <sent> sent, <dead> dead`.
 - New optional `timezone` (an IANA name, default `UTC`) sets the zone of the times in the digest body. `digest` stays UTC.
 
 ## 0.10.0 (2026-11-24)

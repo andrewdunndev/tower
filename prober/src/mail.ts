@@ -205,7 +205,7 @@ function body(config: Instance, p: Pending, a: Attention): string[] {
 		if (open.length > ITEM_LINES) out.push(`  and ${open.length - ITEM_LINES} more`);
 	}
 	if (resolved.length || warnings.length) {
-		out.push("", "RESOLVED IN THE LAST 24H");
+		out.push("", "RESOLVED SINCE LAST DIGEST");
 		for (const i of resolved.slice(0, ITEM_LINES)) {
 			const lone = i.n <= 1 && c.span(i.first, i.last).length <= 9;
 			out.push(
