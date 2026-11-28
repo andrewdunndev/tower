@@ -11,18 +11,25 @@ if (!setup?.rendered) throw new Error('docs/setup.md did not render');
 const html = setup.rendered.html
   .replace(/<h1[^>]*>.*?<\/h1>/s, '')
   .replace(/href="(?![a-z]+:|#|\/)([^"]*)"/gi, (_, url) => `href="${new URL(url, DOCS).href}"`);
-const headings = (await render(setup)).headings
-  .filter(h => h.depth === 2)
-  .map(h => ({ slug: h.slug, text: h.text }));
+const toc = (await render(setup)).headings.filter(h => h.depth === 2);
 ---
-<Layout title="Install" description="Deploy tower and set up alerts, heartbeats, relays and upgrades." headings={headings}>
-  <header class="page-header">
+<Layout title="Install" description="Deploy tower and set up alerts, heartbeats, relays and upgrades." prose>
+  <header class="page-head">
     <h1 class="page-title">Install</h1>
+    <ul class="toc">
+      {toc.map(h => <li><a href={`#${h.slug}`}>{h.text}</a></li>)}
+    </ul>
   </header>
-  <div class="cat-explainer figure-pair figure-full">
-    <Quickstart />
-  </div>
-  <article>
-    <Fragment set:html={html} />
-  </article>
+  <figure class="fig once">
+    <div class="pan" tabindex="0"><Quickstart /></div>
+    <figcaption>
+      <ol class="steps">
+        <li>Deploy reads <code>tower.json</code> from the instance directory and validates it before any call to Cloudflare.</li>
+        <li>It applies the prober's D1 migrations, then deploys the prober.</li>
+        <li>It builds the page and deploys it on your route, then the outside Worker if the instance sets one.</li>
+        <li>The cron starts the first round of checks, and the page is live.</li>
+      </ol>
+    </figcaption>
+  </figure>
+  <Fragment set:html={html} />
 </Layout>

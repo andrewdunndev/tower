@@ -1,0 +1,6 @@
+<ol class="steps">
+  <li>A probed check starts up, and each passing run keeps it there. When runs fail, it stays up and counts the failures until <code>down_after</code> runs in a row have failed.</li>
+  <li>When <code>down_after</code> runs in a row have failed, the check goes down and the change queues one DOWN mail in the outbox. The failure reason goes to that mail and the Worker log only, never the public page.</li>
+  <li>Once runs pass again, the check stays down and counts the passes, until <code>up_after</code> runs in a row have passed.</li>
+  <li>When <code>up_after</code> runs in a row have passed, the check is up again and the change queues one UP mail, so tower mails once when a check goes down and once when it recovers. Each mail waits in the outbox until it sends: a failed send is tried again on a later run, with backoff.</li>
+</ol>
