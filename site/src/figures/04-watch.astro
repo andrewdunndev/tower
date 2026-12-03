@@ -1,115 +1,24 @@
-<svg class="figure-wide" viewBox="0 0 660 424" role="img" aria-label="Who watches whom. The prober mails when probing stalls or database writes fail, and again every three hours. The page Worker asks the prober to watch its last run every minute. A daily digest lists the rest, and a missing digest is the alarm when both Workers are dead. An outside poller can read /healthz." xmlns="http://www.w3.org/2000/svg">
-  <defs>
-    <marker id="watch-arrow-accent" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="7" refX="9" refY="3.5" orient="auto"><path d="M0,0 L9,3.5 L0,7 Z" fill="var(--accent)"/></marker>
-    <marker id="watch-arrow-muted" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="7" refX="9" refY="3.5" orient="auto"><path d="M0,0 L9,3.5 L0,7 Z" fill="var(--text-2)"/></marker>
-  </defs>
-  <g font-family="'IBM Plex Sans', Helvetica, Arial, sans-serif">
-    <rect x="20" y="20" width="620" height="384" rx="6" fill="var(--bg)" stroke="var(--border)"/>
-    <path d="M224,84 H276" fill="none" stroke="var(--text-2)" stroke-width="1.5" marker-end="url(#watch-arrow-muted)"/>
-    <g data-step="4">
-      <path d="M384,84 H436" fill="none" stroke="var(--text-2)" stroke-width="1.5" marker-end="url(#watch-arrow-muted)"/>
-    </g>
-    <g data-step="2">
-      <path d="M170,172 V124" fill="none" stroke="var(--text-2)" stroke-width="1.5" marker-end="url(#watch-arrow-muted)"/>
-    </g>
-    <g data-step="4">
-      <path d="M170,300 V252" fill="none" stroke="var(--text-2)" stroke-width="1.5" marker-end="url(#watch-arrow-muted)"/>
-    </g>
-    <rect x="235" y="70" width="31" height="12" fill="var(--bg)"/>
-    <text x="250" y="79" text-anchor="middle" font-family="'IBM Plex Mono', Menlo, monospace" font-size="8" fill="var(--text-2)">stall</text>
-    <g data-step="4">
-      <rect x="392" y="70" width="36" height="12" fill="var(--bg)"/>
-      <text x="410" y="79" text-anchor="middle" font-family="'IBM Plex Mono', Menlo, monospace" font-size="8" fill="var(--text-2)">digest</text>
-    </g>
-    <g data-step="2">
-      <text x="177" y="151" font-family="'IBM Plex Mono', Menlo, monospace" font-size="8" fill="var(--text-2)">watch</text>
-    </g>
-    <g data-step="4">
-      <text x="177" y="279" font-family="'IBM Plex Mono', Menlo, monospace" font-size="8" fill="var(--text-2)">poll</text>
-    </g>
-    <rect x="116" y="44" width="108" height="80" rx="6" fill="var(--bg)" stroke="var(--border)"/>
-    <text x="170" y="70" text-anchor="middle" font-family="'IBM Plex Mono', Menlo, monospace" font-size="8" letter-spacing="0.08em" fill="var(--text-muted)">PROBER</text>
-    <text x="170" y="86" text-anchor="middle" font-size="12" font-weight="600" fill="var(--text)">flags stalls</text>
-    <text x="170" y="102" text-anchor="middle" font-family="'IBM Plex Mono', Menlo, monospace" font-size="9" fill="var(--text-2)">no run for</text>
-    <text x="170" y="114" text-anchor="middle" font-family="'IBM Plex Mono', Menlo, monospace" font-size="9" fill="var(--text-2)">3 intervals + 1m</text>
-    <rect x="276" y="44" width="108" height="80" rx="6" fill="var(--accent)"/>
-    <text x="330" y="70" text-anchor="middle" font-family="'IBM Plex Mono', Menlo, monospace" font-size="8" letter-spacing="0.08em" fill="var(--accent-contrast)" opacity="0.8">EMAIL</text>
-    <text x="330" y="86" text-anchor="middle" font-size="12" font-weight="600" fill="var(--accent-contrast)">SELF-CHECK</text>
-    <text x="330" y="102" text-anchor="middle" font-family="'IBM Plex Mono', Menlo, monospace" font-size="9" fill="var(--accent-contrast)" opacity="0.85">FAILING mail</text>
-    <g data-step="4">
-      <rect x="436" y="44" width="108" height="80" rx="6" fill="var(--surface)" stroke="var(--border)"/>
-      <text x="490" y="70" text-anchor="middle" font-family="'IBM Plex Mono', Menlo, monospace" font-size="8" letter-spacing="0.08em" fill="var(--text-muted)">YOU</text>
-      <text x="490" y="86" text-anchor="middle" font-size="12" font-weight="600" fill="var(--text)">read the digest</text>
-      <text x="490" y="102" text-anchor="middle" font-family="'IBM Plex Mono', Menlo, monospace" font-size="9" fill="var(--text-2)">none is the alarm</text>
-    </g>
-    <g data-step="2">
-      <rect x="116" y="172" width="108" height="80" rx="6" fill="var(--bg)" stroke="var(--border)"/>
-      <text x="170" y="198" text-anchor="middle" font-family="'IBM Plex Mono', Menlo, monospace" font-size="8" letter-spacing="0.08em" fill="var(--text-muted)">PAGE WORKER</text>
-      <text x="170" y="214" text-anchor="middle" font-size="12" font-weight="600" fill="var(--text)">asks watch</text>
-      <text x="170" y="230" text-anchor="middle" font-family="'IBM Plex Mono', Menlo, monospace" font-size="9" fill="var(--text-2)">every minute</text>
-    </g>
-    <g data-step="4">
-      <rect x="116" y="300" width="108" height="80" rx="6" fill="var(--surface)" stroke="var(--border)"/>
-      <text x="170" y="326" text-anchor="middle" font-family="'IBM Plex Mono', Menlo, monospace" font-size="8" letter-spacing="0.08em" fill="var(--text-muted)">OUTSIDE</text>
-      <text x="170" y="342" text-anchor="middle" font-size="12" font-weight="600" fill="var(--text)">poller</text>
-      <text x="170" y="358" text-anchor="middle" font-family="'IBM Plex Mono', Menlo, monospace" font-size="9" fill="var(--text-2)">optional</text>
-    </g>
-  </g>
-</svg>
-<svg class="figure-narrow" viewBox="0 0 340 552" role="img" aria-label="Who watches whom. The prober mails when probing stalls or database writes fail, and again every three hours. The page Worker asks the prober to watch its last run every minute. A daily digest lists the rest, and a missing digest is the alarm when both Workers are dead. An outside poller can read /healthz." xmlns="http://www.w3.org/2000/svg">
-  <defs>
-    <marker id="watch-n-arrow-accent" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="7" refX="9" refY="3.5" orient="auto"><path d="M0,0 L9,3.5 L0,7 Z" fill="var(--accent)"/></marker>
-    <marker id="watch-n-arrow-muted" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="7" refX="9" refY="3.5" orient="auto"><path d="M0,0 L9,3.5 L0,7 Z" fill="var(--text-2)"/></marker>
-  </defs>
-  <g font-family="'IBM Plex Sans', Helvetica, Arial, sans-serif">
-    <rect x="20" y="20" width="300" height="512" rx="6" fill="var(--bg)" stroke="var(--border)"/>
-    <path d="M192,212 H148" fill="none" stroke="var(--text-2)" stroke-width="1.5" marker-end="url(#watch-n-arrow-muted)"/>
-    <g data-step="4">
-      <path d="M94,172 V124" fill="none" stroke="var(--text-2)" stroke-width="1.5" marker-end="url(#watch-n-arrow-muted)"/>
-    </g>
-    <g data-step="2">
-      <path d="M246,300 V252" fill="none" stroke="var(--text-2)" stroke-width="1.5" marker-end="url(#watch-n-arrow-muted)"/>
-    </g>
-    <g data-step="4">
-      <path d="M246,428 V380" fill="none" stroke="var(--text-2)" stroke-width="1.5" marker-end="url(#watch-n-arrow-muted)"/>
-    </g>
-    <rect x="155" y="198" width="31" height="12" fill="var(--bg)"/>
-    <text x="170" y="207" text-anchor="middle" font-family="'IBM Plex Mono', Menlo, monospace" font-size="8" fill="var(--text-2)">stall</text>
-    <g data-step="4">
-      <text x="101" y="151" font-family="'IBM Plex Mono', Menlo, monospace" font-size="8" fill="var(--text-2)">digest</text>
-    </g>
-    <g data-step="2">
-      <text x="253" y="279" font-family="'IBM Plex Mono', Menlo, monospace" font-size="8" fill="var(--text-2)">watch</text>
-    </g>
-    <g data-step="4">
-      <text x="253" y="407" font-family="'IBM Plex Mono', Menlo, monospace" font-size="8" fill="var(--text-2)">poll</text>
-    </g>
-    <rect x="192" y="172" width="108" height="80" rx="6" fill="var(--bg)" stroke="var(--border)"/>
-    <text x="246" y="198" text-anchor="middle" font-family="'IBM Plex Mono', Menlo, monospace" font-size="8" letter-spacing="0.08em" fill="var(--text-muted)">PROBER</text>
-    <text x="246" y="214" text-anchor="middle" font-size="12" font-weight="600" fill="var(--text)">flags stalls</text>
-    <text x="246" y="230" text-anchor="middle" font-family="'IBM Plex Mono', Menlo, monospace" font-size="9" fill="var(--text-2)">no run for</text>
-    <text x="246" y="242" text-anchor="middle" font-family="'IBM Plex Mono', Menlo, monospace" font-size="9" fill="var(--text-2)">3 intervals + 1m</text>
-    <rect x="40" y="172" width="108" height="80" rx="6" fill="var(--accent)"/>
-    <text x="94" y="198" text-anchor="middle" font-family="'IBM Plex Mono', Menlo, monospace" font-size="8" letter-spacing="0.08em" fill="var(--accent-contrast)" opacity="0.8">EMAIL</text>
-    <text x="94" y="214" text-anchor="middle" font-size="12" font-weight="600" fill="var(--accent-contrast)">SELF-CHECK</text>
-    <text x="94" y="230" text-anchor="middle" font-family="'IBM Plex Mono', Menlo, monospace" font-size="9" fill="var(--accent-contrast)" opacity="0.85">FAILING mail</text>
-    <g data-step="4">
-      <rect x="40" y="44" width="108" height="80" rx="6" fill="var(--surface)" stroke="var(--border)"/>
-      <text x="94" y="70" text-anchor="middle" font-family="'IBM Plex Mono', Menlo, monospace" font-size="8" letter-spacing="0.08em" fill="var(--text-muted)">YOU</text>
-      <text x="94" y="86" text-anchor="middle" font-size="12" font-weight="600" fill="var(--text)">read the digest</text>
-      <text x="94" y="102" text-anchor="middle" font-family="'IBM Plex Mono', Menlo, monospace" font-size="9" fill="var(--text-2)">none is the alarm</text>
-    </g>
-    <g data-step="2">
-      <rect x="192" y="300" width="108" height="80" rx="6" fill="var(--bg)" stroke="var(--border)"/>
-      <text x="246" y="326" text-anchor="middle" font-family="'IBM Plex Mono', Menlo, monospace" font-size="8" letter-spacing="0.08em" fill="var(--text-muted)">PAGE WORKER</text>
-      <text x="246" y="342" text-anchor="middle" font-size="12" font-weight="600" fill="var(--text)">asks watch</text>
-      <text x="246" y="358" text-anchor="middle" font-family="'IBM Plex Mono', Menlo, monospace" font-size="9" fill="var(--text-2)">every minute</text>
-    </g>
-    <g data-step="4">
-      <rect x="192" y="428" width="108" height="80" rx="6" fill="var(--surface)" stroke="var(--border)"/>
-      <text x="246" y="454" text-anchor="middle" font-family="'IBM Plex Mono', Menlo, monospace" font-size="8" letter-spacing="0.08em" fill="var(--text-muted)">OUTSIDE</text>
-      <text x="246" y="470" text-anchor="middle" font-size="12" font-weight="600" fill="var(--text)">poller</text>
-      <text x="246" y="486" text-anchor="middle" font-family="'IBM Plex Mono', Menlo, monospace" font-size="9" fill="var(--text-2)">optional</text>
-    </g>
-  </g>
-</svg>
+---
+import Sheet from './Sheet.astro';
+---
+<Sheet
+  id="watch"
+  title="Who watches whom"
+  desc="The prober flags any check with no conclusive result for three of its intervals plus a minute, and the daily digest lists it. Each minute the page Worker's cron asks the prober to watch its last run. A stalled run or failing database writes pass a latch that mails SELF-CHECK FAILING once, then again every three hours until they recover. If the prober does not answer, /healthz reads 503 and the optional outside Worker, polling each minute, mails and repeats every three hours. If both core Workers are dead, the missing daily digest is the alarm."
+  boxes={[
+    { x: 30, y: 70, w: 180, h: 100, name: 'page Worker', sub: ['minute cron', 'no mail'] },
+    { x: 270, y: 70, w: 180, h: 100, name: 'prober', kind: 'solid', sub: ['flags stale checks', 'watches last run'] },
+    { x: 510, y: 70, w: 180, h: 100, name: 'inbox', sub: ['you read it', 'no digest: alarm'] },
+    { x: 270, y: 300, w: 180, h: 100, name: 'latch', sub: ['one mail, then', 'every 3 hours'] },
+    { x: 30, y: 300, w: 180, h: 100, name: 'outside', kind: 'ghost', sub: ['optional Worker', 'polls each minute'] },
+  ]}
+  wires={[
+    { d: 'M450,120 H508', label: 'digest', at: [479, 104] },
+    { d: 'M210,120 H268', label: 'watch', at: [239, 104] },
+    { d: 'M360,170 V298', label: 'stall, writes', at: [372, 238], anchor: 'start' },
+    { d: 'M450,350 H600 V172', label: 'FAILING mail', at: [525, 342] },
+    { d: 'M120,298 V172', label: '/healthz 503', at: [132, 238], anchor: 'start', faint: true },
+    { d: 'M120,400 V460 H640 V172', label: 'OUTSIDE mail', at: [380, 452], faint: true },
+  ]}
+  notes={[[1, 239, 120], [2, 479, 120], [3, 120, 238], [4, 690, 146]]}
+/>
