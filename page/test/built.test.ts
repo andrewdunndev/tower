@@ -4,8 +4,16 @@ import { describe, expect, it } from "vitest";
 import { tick } from "../../prober/src/run.ts";
 import { status } from "../../prober/src/status.ts";
 import { all, MINUTE, mailbox, makeConfig, reset, T0 } from "../../prober/test/util.ts";
+import favicon from "../../test/fixture/favicon.svg?raw";
 import example from "../../test/fixture/tower.json";
 import { instanceSchema } from "../../tools/schema.ts";
+
+// The page worker serves no assets under test, so read what the build wrote, keyed by the URL the page links.
+const built = Object.fromEntries(
+	Object.entries(
+		import.meta.glob("../dist/client/_astro/*.{css,svg}", { query: "?raw", import: "default", eager: true }),
+	).map(([path, text]) => [path.replace("../dist/client", ""), text as string]),
+);
 
 const pages = env as unknown as { PAGE: Fetcher; STUB: Fetcher };
 const answer = (body: string) => pages.STUB.fetch("https://stub.test/", { method: "POST", body });
@@ -52,6 +60,10 @@ describe("the built page", () => {
 			const icon = /<link rel="icon" href="([^"]+\.svg)"/.exec(body)?.[1];
 			expect(icon).toBeTruthy();
 			expect(body).toContain(`<img class="logo" src="${icon}"`);
+			expect(built[icon as string]).toBe(favicon);
+			const sheet = /<link rel="stylesheet" href="([^"]+\.css)"/.exec(body)?.[1];
+			expect(sheet).toBeTruthy();
+			expect(built[sheet as string]).toMatch(/--up:#(336699|369)[;}]/);
 		});
 
 		it("banners a failing self-check and delayed alert mail, and only then", async () => {

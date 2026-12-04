@@ -1,8 +1,8 @@
 import type { Check } from "../../tools/schema.ts";
+import { DAY_MS } from "./limits.ts";
 import type { Deps, Outcome } from "./probe.ts";
 
 const API = "https://api.cloudflare.com/client/v4";
-const DAY_MS = 86_400_000;
 const DOWN_UNDER_MS = 2 * DAY_MS;
 const PACK_RANK: Record<string, number> = {
 	mh_custom: 0,

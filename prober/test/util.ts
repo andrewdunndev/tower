@@ -2,6 +2,8 @@ import { env } from "cloudflare:workers";
 import { type Instance, instanceSchema } from "../../tools/schema.ts";
 import { type RunEnv, tick } from "../src/run.ts";
 
+export { sha256Hex as sha256 } from "../src/heartbeat.ts";
+
 export const MINUTE = 60_000;
 export const VERSION = { id: "v1" };
 export const T0 = Math.floor(Date.UTC(2026, 9, 8, 12) / MINUTE) * MINUTE;
@@ -80,9 +82,4 @@ export async function steadyTick(runEnv: RunEnv, config: Instance, t: number, do
 		.bind(String(t - MINUTE))
 		.run();
 	await tick(runEnv, config, t, t, doFetch);
-}
-
-export async function sha256(text: string) {
-	const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-	return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
 }

@@ -1,7 +1,8 @@
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
+import { MAX_KEYS } from "../src/limits.ts";
 import { compose } from "../src/mail.ts";
-import { incident, MAX_KEYS } from "../src/relay.ts";
+import { incident } from "../src/relay.ts";
 import { tick, watch } from "../src/run.ts";
 import { attention } from "../src/self.ts";
 import { DEPLOY_GRACE_MS, status } from "../src/status.ts";

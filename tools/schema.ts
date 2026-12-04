@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { allowance, CONCURRENCY, DB_MARGIN_MS, fits, SKEW_MS } from "./budget.ts";
+import { allowance, CONCURRENCY, DAY_MS, DB_MARGIN_MS, HOUR_MS, MINUTE_MS, SKEW_MS } from "../prober/src/limits.ts";
 
 z.config({
 	customError: (iss) => {
@@ -10,7 +10,7 @@ z.config({
 	},
 });
 
-const UNITS = { m: 60_000, h: 3_600_000, d: 86_400_000 } as const;
+const UNITS = { m: MINUTE_MS, h: HOUR_MS, d: DAY_MS } as const;
 
 const duration = z
 	.string({ error: 'Use a duration such as "1m", "5m", "1h" or "1d".' })
@@ -82,7 +82,7 @@ const http = z.strictObject({
 	...common,
 	...limits,
 	type: z.literal("http"),
-	every: duration.default(60_000),
+	every: duration.default(MINUTE_MS),
 	url: z
 		.url({ protocol: /^https?$/, error: "use a full http:// or https:// URL.", abort: true })
 		.refine((u) => !isPrivateHost(new URL(u).hostname), PRIVATE_MESSAGE),
@@ -109,7 +109,7 @@ const tcp = z.strictObject({
 	...common,
 	...limits,
 	type: z.literal("tcp"),
-	every: duration.default(60_000),
+	every: duration.default(MINUTE_MS),
 	host,
 	port: z
 		.number()
@@ -123,7 +123,7 @@ const dns = z.strictObject({
 	...common,
 	...limits,
 	type: z.literal("dns"),
-	every: duration.default(60_000),
+	every: duration.default(MINUTE_MS),
 	query: z.string().min(1, "required, the DNS name to resolve."),
 	record: z.enum(["A", "AAAA", "CNAME", "MX", "TXT", "NS"], { error: "use A, AAAA, CNAME, MX, TXT or NS." }),
 	expect: z.string().optional(),
@@ -133,7 +133,7 @@ const tls = z.strictObject({
 	...common,
 	...limits,
 	type: z.literal("tls"),
-	every: duration.default(3_600_000),
+	every: duration.default(HOUR_MS),
 	host: z.string().min(1, "required."),
 	zone: z.string().min(1, "name the Cloudflare zone holding the certificate, such as example.com."),
 });
@@ -162,7 +162,7 @@ const heartbeat = z.strictObject({
 	token_sha256: tokenHashes,
 });
 
-const WEEK_MS = 7 * 86400_000;
+const WEEK_MS = 7 * DAY_MS;
 
 const relay = z.strictObject({
 	id,
@@ -200,7 +200,7 @@ export const instanceSchema = z
 			to: email,
 		}),
 		timeout_ms: z.number().int().min(1000).max(30000).default(10000),
-		stall_after: duration.refine((ms) => ms <= 86_400_000, "use at most 1 day.").optional(),
+		stall_after: duration.refine((ms) => ms <= DAY_MS, "use at most 1 day.").optional(),
 		checks: z.array(check).min(1, "list at least one check."),
 		relays: z.array(relay).default([]),
 		outside: z.boolean().default(false),
@@ -233,10 +233,10 @@ export const instanceSchema = z
 			seen.add(c.id);
 		}
 		const probes = inst.checks.filter((c) => c.type !== "heartbeat").length;
-		const shortest = Math.min(...inst.checks.map((c) => (c.type === "heartbeat" ? 60_000 : c.every)));
-		if (!fits(probes, inst.timeout_ms, shortest)) {
-			const need = Math.ceil(probes / CONCURRENCY) * inst.timeout_ms;
-			const budget = shortest - SKEW_MS - DB_MARGIN_MS;
+		const shortest = Math.min(...inst.checks.map((c) => (c.type === "heartbeat" ? MINUTE_MS : c.every)));
+		const need = Math.ceil(probes / CONCURRENCY) * inst.timeout_ms;
+		const budget = shortest - SKEW_MS - DB_MARGIN_MS;
+		if (need > budget) {
 			ctx.addIssue({
 				code: "custom",
 				path: ["timeout_ms"],
@@ -248,7 +248,7 @@ export const instanceSchema = z
 			ctx.addIssue({
 				code: "custom",
 				path: ["stall_after"],
-				message: `use at least ${floor / 60_000} minutes, three of the shortest interval plus a minute: a shorter window fires on every healthy gap.`,
+				message: `use at least ${floor / MINUTE_MS} minutes, three of the shortest interval plus a minute: a shorter window fires on every healthy gap.`,
 			});
 		}
 		const hashes = new Set<string>();

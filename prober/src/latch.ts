@@ -1,5 +1,7 @@
+import { HOUR_MS } from "./limits.ts";
+
 export const REPEAT_HOURS = 3;
-export const REPEAT_MS = REPEAT_HOURS * 3_600_000;
+export const REPEAT_MS = REPEAT_HOURS * HOUR_MS;
 
 export interface Latch {
 	claim(key: string, t: number): Promise<boolean>;

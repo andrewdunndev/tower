@@ -41,6 +41,7 @@ export default defineConfig({
 				],
 				test: {
 					name: "workers",
+					css: { include: [/page\/dist\/client\/_astro\/.*\.css/] },
 					include: ["prober/test/**/*.test.ts", "page/test/**/*.test.ts", "outside/test/**/*.test.ts"],
 					globalSetup: ["./prober/test/listener.ts"],
 					setupFiles: ["./prober/test/setup.ts"],

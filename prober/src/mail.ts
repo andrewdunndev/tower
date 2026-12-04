@@ -1,6 +1,7 @@
 import { EmailMessage } from "cloudflare:email";
 import type { Check, Instance } from "../../tools/schema.ts";
 import { hint } from "./http.ts";
+import { MINUTE_MS } from "./limits.ts";
 
 export interface Pending {
 	at: number;
@@ -81,7 +82,7 @@ function relayMessage(relay: Relay, p: Pending): [subject: string, text: string]
 	if (p.kind !== "stale") return [line(title), description ?? ""];
 	const at = new Date(p.at).toISOString();
 	const since = p.since === null ? null : new Date(p.since).toISOString();
-	const when = `No report within ${Math.round(relay.grace / 60_000)} minutes, closed ${at}.${since ? `\nFiring since ${since}.` : ""}`;
+	const when = `No report within ${Math.round(relay.grace / MINUTE_MS)} minutes, closed ${at}.${since ? `\nFiring since ${since}.` : ""}`;
 	return [`${LABEL.stale}: ${clip(relay.name)}: ${clip(line(title))}`, `${title}\n${when}\nKey: ${p.key}\n`];
 }
 

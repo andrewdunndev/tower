@@ -1,11 +1,11 @@
 import type { Instance } from "../../tools/schema.ts";
 import { matches, sha256Hex } from "./heartbeat.ts";
+import { MAX_KEYS, MINUTE_MS } from "./limits.ts";
 import { clockAt, drain, type RunEnv, route } from "./run.ts";
 
-export const MAX_KEYS = 100;
 const MAX_PENDING = 200;
 const BURST_INLINE = 5;
-const BURST_WINDOW_MS = 60_000;
+const BURST_WINDOW_MS = MINUTE_MS;
 
 const TITLE_MAX = 900;
 const DESCRIPTION_MAX = 4000;

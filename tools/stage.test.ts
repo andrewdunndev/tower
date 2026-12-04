@@ -19,9 +19,14 @@ describe("the example", () => {
 });
 
 describe("a broken instance", () => {
-	it("bad-to is rejected before anything is staged", () => {
-		const out = join(mkdtempSync(join(tmpdir(), "tower-reject-")), "out");
-		expect(() => stage(join(import.meta.dirname, "reject", "bad-to"), out)).toThrow(
+	it("a bad `to` is rejected before anything is staged", () => {
+		const dir = mkdtempSync(join(tmpdir(), "tower-reject-"));
+		writeFileSync(
+			join(dir, "tower.json"),
+			JSON.stringify({ ...fixture, checks: [{ ...fixture.checks[0], to: "oncall" }] }),
+		);
+		const out = join(mkdtempSync(join(tmpdir(), "tower-reject-out-")), "out");
+		expect(() => stage(dir, out)).toThrow(
 			expect.objectContaining({
 				name: "Error",
 				message: expect.stringContaining("tower.json: checks.0.to.0: use an email address."),
