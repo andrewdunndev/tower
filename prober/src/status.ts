@@ -1,9 +1,7 @@
-import { allowance } from "../../tools/budget.ts";
 import type { Check, Instance } from "../../tools/schema.ts";
 import { type Latency, NO_LATENCY } from "./latency.ts";
+import { allowance, DAY_MS, MINUTE_MS } from "./limits.ts";
 
-const MINUTE_MS = 60_000;
-const DAY_MS = 86_400_000;
 export const DAYS = 90;
 export const DEPLOY_GRACE_MS = 15 * MINUTE_MS;
 export const STUCK_PREFIX = "self:stuck:";

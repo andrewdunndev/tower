@@ -3,10 +3,10 @@ import { DurableObject } from "cloudflare:workers";
 import config from "../../.tower/tower.json";
 import type { Instance } from "../../tools/schema.ts";
 import { create, latency, record, type Sample } from "./latency.ts";
+import { MINUTE_MS } from "./limits.ts";
 import { tick } from "./run.ts";
 
-const MINUTE = 60_000;
-const minute = (at: number) => Math.floor(at / MINUTE) * MINUTE;
+const minute = (at: number) => Math.floor(at / MINUTE_MS) * MINUTE_MS;
 
 export class Ticker extends DurableObject<Env> {
 	constructor(ctx: DurableObjectState, env: Env) {
@@ -25,7 +25,7 @@ export class Ticker extends DurableObject<Env> {
 
 	async alarm() {
 		const now = Date.now();
-		await this.ctx.storage.setAlarm(minute(now) + MINUTE);
+		await this.ctx.storage.setAlarm(minute(now) + MINUTE_MS);
 		const log = (rows: Sample[], t: number) => {
 			try {
 				record(this.ctx.storage, rows, t);

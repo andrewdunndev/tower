@@ -1,11 +1,10 @@
-import { allowance } from "../../tools/budget.ts";
 import type { Instance } from "../../tools/schema.ts";
 import { d1Latch, type Latch, memoryLatch, REPEAT_HOURS, selfAlert } from "./latch.ts";
+import { allowance, MAX_KEYS, MINUTE_MS } from "./limits.ts";
 import type { Attention, Item } from "./mail.ts";
-import { MAX_KEYS } from "./relay.ts";
 import { DEPLOY_GRACE_MS, interval, STUCK_PREFIX, selfName, staleWindow } from "./status.ts";
 
-const HEALTH_FLOOR_MS = 5 * 60_000;
+const HEALTH_FLOOR_MS = 5 * MINUTE_MS;
 const TITLE_CLIP = 120;
 
 type Version = { id: string; timestamp?: string };

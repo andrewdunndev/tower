@@ -30,6 +30,8 @@ export async function outside(env: Deps, cfg: Config, t: number, get: typeof fet
 	const reason = await failure(cfg.url, get);
 	const domain = new URL(cfg.url).host;
 	const iso = (ms: number) => new Date(ms).toISOString();
+	// The DDL runs inline on purpose: this worker owns a one-row database of its own, and a migrations
+	// directory would cost more than it returns.
 	const [, read] = await env.DB.batch<{ since: number; mailed: number | null }>([
 		env.DB.prepare(
 			"CREATE TABLE IF NOT EXISTS outside (id INTEGER PRIMARY KEY CHECK (id = 1), since INTEGER NOT NULL, mailed INTEGER)",

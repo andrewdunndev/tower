@@ -1,4 +1,5 @@
-const DAY_MS = 86_400_000;
+import { DAY_MS } from "./limits.ts";
+
 const BUCKET_MS = 300_000;
 const POINTS = 288;
 

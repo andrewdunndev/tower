@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import example from "../test/fixture/tower.json";
+import fixture from "../test/fixture/tower.json";
 import { instanceSchema, noteSchema } from "./schema.ts";
 
 type Json = Record<string, unknown>;
 
 const http: Json = { id: "web", type: "http", name: "Web", url: "https://www.example.com/" };
-const instance = (...checks: Json[]) => ({ ...example, checks });
+const instance = (...checks: Json[]) => ({ ...fixture, checks });
 
 function messages(input: unknown): string[] {
 	const r = instanceSchema.safeParse(input);
@@ -13,15 +13,15 @@ function messages(input: unknown): string[] {
 }
 
 describe("instance", () => {
-	it("accepts the example", () => {
-		expect(messages(example)).toEqual([]);
+	it("accepts the fixture", () => {
+		expect(messages(fixture)).toEqual([]);
 	});
 
 	it("rejects an instance name that cannot name a Worker", () => {
 		for (const name of ["", "Tower", "-a", "a-", "a_b", "a".repeat(55)]) {
-			expect(messages({ ...example, name })).not.toEqual([]);
+			expect(messages({ ...fixture, name })).not.toEqual([]);
 		}
-		expect(messages({ ...example, name: "a".repeat(54) })).toEqual([]);
+		expect(messages({ ...fixture, name: "a".repeat(54) })).toEqual([]);
 	});
 
 	it("rejects duplicate ids", () => {
@@ -69,13 +69,13 @@ describe("instance", () => {
 	});
 
 	it("rejects a domain with a scheme", () => {
-		expect(messages({ ...example, domain: "https://status.example.com" })).toContain(
+		expect(messages({ ...fixture, domain: "https://status.example.com" })).toContain(
 			"use a bare hostname such as status.example.com, with no scheme or path.",
 		);
 	});
 
 	it("rejects an empty checks list", () => {
-		expect(messages({ ...example, checks: [] })).toContain("list at least one check.");
+		expect(messages({ ...fixture, checks: [] })).toContain("list at least one check.");
 	});
 
 	it("rejects a 3xx expect_status", () => {
@@ -97,12 +97,12 @@ describe("instance", () => {
 
 	describe("relays and digest", () => {
 		const relay: Json = { id: "alerts", name: "Alerts", token_sha256: "a".repeat(64) };
-		const withRelays = (...relays: Json[]) => ({ ...example, relays });
+		const withRelays = (...relays: Json[]) => ({ ...fixture, relays });
 
 		it("accepts a relay and defaults grace to 15 minutes", () => {
 			expect(messages(withRelays(relay))).toEqual([]);
 			expect(instanceSchema.parse(withRelays(relay)).relays[0].grace).toBe(900_000);
-			expect(instanceSchema.parse({ ...example, relays: undefined }).relays).toEqual([]);
+			expect(instanceSchema.parse({ ...fixture, relays: undefined }).relays).toEqual([]);
 		});
 
 		it("defaults digest_only to false and takes a boolean", () => {
@@ -132,7 +132,7 @@ describe("instance", () => {
 		});
 
 		it("shares one id space between checks and relays", () => {
-			const clash = { ...relay, id: (example.checks[0] as Json).id };
+			const clash = { ...relay, id: (fixture.checks[0] as Json).id };
 			expect(messages(withRelays(clash)).join()).toContain("share one space");
 		});
 
@@ -177,19 +177,19 @@ describe("instance", () => {
 		});
 
 		it("defaults digest to 12:00 UTC", () => {
-			expect(instanceSchema.parse({ ...example, digest: undefined }).digest).toBe("12:00");
+			expect(instanceSchema.parse({ ...fixture, digest: undefined }).digest).toBe("12:00");
 		});
 
 		it("defaults outside to false and takes a boolean", () => {
-			expect(instanceSchema.parse({ ...example, outside: undefined }).outside).toBe(false);
-			expect(instanceSchema.parse({ ...example, outside: true }).outside).toBe(true);
-			expect(messages({ ...example, outside: "yes" }).length).toBeGreaterThan(0);
+			expect(instanceSchema.parse({ ...fixture, outside: undefined }).outside).toBe(false);
+			expect(instanceSchema.parse({ ...fixture, outside: true }).outside).toBe(true);
+			expect(messages({ ...fixture, outside: "yes" }).length).toBeGreaterThan(0);
 		});
 
 		it("takes digest as a UTC time of day", () => {
-			expect(messages({ ...example, digest: "07:30" })).toEqual([]);
+			expect(messages({ ...fixture, digest: "07:30" })).toEqual([]);
 			for (const digest of ["7:30", "24:00", "07:60", "0730", "07:30:00"]) {
-				expect(messages({ ...example, digest })).toContain('use a UTC time of day such as "07:30".');
+				expect(messages({ ...fixture, digest })).toContain('use a UTC time of day such as "07:30".');
 			}
 		});
 	});
@@ -238,7 +238,7 @@ describe("instance", () => {
 				{ id: "h", type: "heartbeat", name: "H", every: "1h", grace: "5m", token_sha256: "b".repeat(64), to },
 			];
 			const relays = [{ id: "alerts", name: "Alerts", token_sha256: "a".repeat(64), to }];
-			const parsed = instanceSchema.parse({ ...example, checks, relays });
+			const parsed = instanceSchema.parse({ ...fixture, checks, relays });
 			expect([...parsed.checks, ...parsed.relays].map((o) => o.to)).toEqual(Array(6).fill([to]));
 		});
 	});
@@ -344,7 +344,7 @@ describe("run budget", () => {
 
 describe("unknown keys", () => {
 	it("names a typo at the top level", () => {
-		expect(messages({ ...example, titel: "x" })).toEqual(["unknown key titel."]);
+		expect(messages({ ...fixture, titel: "x" })).toEqual(["unknown key titel."]);
 	});
 
 	it.each([
@@ -358,7 +358,7 @@ describe("unknown keys", () => {
 	});
 
 	it("names a typo in alert, json and notes", () => {
-		expect(messages({ ...example, alert: { ...example.alert, cc: "a@b.co" } })).toEqual(["unknown key cc."]);
+		expect(messages({ ...fixture, alert: { ...fixture.alert, cc: "a@b.co" } })).toEqual(["unknown key cc."]);
 		expect(messages(instance({ ...http, json: { path: "a", equals: 1, equal: 2 } }))).toEqual(["unknown key equal."]);
 		const note = noteSchema.safeParse({ title: "t", kind: "incident", start: "2026-11-01T02:00:00Z", chek: [] });
 		expect(note.success ? [] : note.error.issues.map((i) => i.message)).toEqual(["unknown key chek."]);

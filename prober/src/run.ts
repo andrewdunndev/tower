@@ -1,8 +1,8 @@
 import { connect } from "cloudflare:sockets";
-import { CONCURRENCY, DB_MARGIN_MS, SKEW_MS } from "../../tools/budget.ts";
 import type { Check, Instance } from "../../tools/schema.ts";
 import { judgeBeat } from "./heartbeat.ts";
 import type { Sample } from "./latency.ts";
+import { CONCURRENCY, DAY_MS, DB_MARGIN_MS, MINUTE_MS, SKEW_MS } from "./limits.ts";
 import { compose, NONE, type Pending, SEND_TIMEOUT_MS, sendMail } from "./mail.ts";
 import { type Outcome, probe } from "./probe.ts";
 import { attention, digestWrites, raiseStall, reportWriteFailure, selfWrites } from "./self.ts";
@@ -35,12 +35,11 @@ interface StateRow {
 
 const TIMED = new Set<Check["type"]>(["http", "tcp", "dns"]);
 
-const DAY_MS = 86_400_000;
 const FIRED_DAYS = 7;
 const ABSENT_DAYS = 7;
 const GIVE_UP_MS = DAY_MS;
-const RETRY_CAP_MS = 15 * 60_000;
-const BACKOFF_MS = 60_000;
+const RETRY_CAP_MS = 15 * MINUTE_MS;
+const BACKOFF_MS = MINUTE_MS;
 const PERMANENT_ATTEMPTS = 3;
 const LEASE_MS = 50_000;
 const MIN_BUDGET_MS = 20_000;
