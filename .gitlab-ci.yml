@@ -18,11 +18,11 @@ stages:
   - automerge-gate
 
 include:
-  - component: gitlab.com/dunn.dev/pipeline/reference-check@4.17.0
+  - component: gitlab.com/dunn.dev/pipeline/reference-check@4.18.1
     inputs:
       reference_ref: main
       fail_on_violation: true
-  - component: gitlab.com/dunn.dev/pipeline/cloudflare-worker@4.17.0
+  - component: gitlab.com/dunn.dev/pipeline/cloudflare-worker@4.18.1
     inputs:
       wrangler_config: site/wrangler.toml
       build_command: npm run build
@@ -30,16 +30,16 @@ include:
       needs_npm_install: true
       npm_dir: site
       production_url: https://tower.dunn.dev
-  - component: gitlab.com/dunn.dev/pipeline/osv-verdict@4.17.0
-  - component: gitlab.com/dunn.dev/pipeline/secret-verdict@4.17.0
-  - component: gitlab.com/dunn.dev/pipeline/pin-audit@4.17.0
-  - component: gitlab.com/dunn.dev/pipeline/automerge-gate@4.17.0
+  - component: gitlab.com/dunn.dev/pipeline/osv-verdict@4.18.1
+  - component: gitlab.com/dunn.dev/pipeline/secret-verdict@4.18.1
+  - component: gitlab.com/dunn.dev/pipeline/pin-audit@4.18.1
+  - component: gitlab.com/dunn.dev/pipeline/automerge-gate@4.18.1
     inputs:
       stage: automerge-gate
       required-checks: "osv,secret"
 
 .node:
-  image: node:26.13.1@sha256:f8e5d4bb28fa55c74f1345166a082a10b7c68f22304350c1ce0d18358ae94996
+  image: node:26.15.0@sha256:dbb2466ce9312874d6fb2e7424c0b85a11ba3da17d1c322d0760c78c47d031ff
   variables:
     npm_config_cache: $CI_PROJECT_DIR/.npm
   cache:

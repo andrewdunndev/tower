@@ -48,7 +48,9 @@ export function mailbox() {
 		VERSION,
 		EMAIL: {
 			send: async (message) => {
-				const raw = String((message as unknown as Record<string, unknown>)["EmailMessage::raw"]);
+				const held = message as unknown as Record<string, unknown>;
+				const part = held["EmailMessage::raw"] ?? held["raw"];
+				const raw = typeof part === "string" ? part : await new Response(part as ReadableStream).text();
 				const to = (message as unknown as { to: string }).to;
 				box.sends++;
 				box.subjects.push(/^Subject: (.*)$/m.exec(raw)?.[1] ?? "");
