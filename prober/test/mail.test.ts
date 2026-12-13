@@ -54,11 +54,69 @@ describe("relay mail", () => {
 		reason: JSON.stringify({ title, description: "disk", source_url: "https://x.example/a" }),
 	});
 
-	it("mails a firing or resolved row as the sender's title and description, nothing added", () => {
-		expect(compose(config, [row("k1", "firing", "Disk full")])).toEqual(["Disk full", "disk"]);
-		expect(compose(config, [row("k1", "resolved", "Disk full")])).toEqual(["Disk full", "disk"]);
-		const bare = { ...row("k1", "firing", "Disk full"), reason: JSON.stringify({ title: "Disk full" }) };
-		expect(compose(config, [bare])).toEqual(["Disk full", ""]);
+	const local = { ...config, timezone: "America/Detroit" };
+	const alert = (kind: "firing" | "resolved", title: string, description?: string) =>
+		compose(local, [
+			{ ...row("k", kind, title), at: Date.UTC(2026, 11, 13, 7, 20), reason: JSON.stringify({ title, description }) },
+		]) ?? ["", ""];
+	const sent = [
+		'Group: "host:a, unit:user/x/y.service"',
+		"1 exceeds 0",
+		"Time Range (UTC): [Dec 13 7:15:00 AM - Dec 13 7:20:00 AM)",
+		"A unit has stayed failed for two hours; restarts gave up.",
+		"Action: Run the status command and read the last log lines.",
+		"Subsystem: service",
+		"Source: host units",
+	].join("\n");
+	const title = "host-a user/x/y.service failed for 2 hours: sudo systemctl status y.service";
+
+	it("sorts the description into sections under the title and local time", () => {
+		expect(alert("firing", title, sent)).toEqual([
+			"host-a user/x/y.service failed for 2 hours",
+			`host-a user/x/y.service failed for 2 hours
+Fired Sun Dec 13 02:20 EST
+
+WHY
+A unit has stayed failed for two hours; restarts gave up.
+
+ACTION
+Run the status command and read the last log lines.
+
+COMMAND
+sudo systemctl status y.service
+
+DETAILS
+- Group: "host:a, unit:user/x/y.service"
+- 1 exceeds 0
+- Subsystem: service
+- Source: host units
+`,
+		]);
+	});
+
+	it("says a resolve plainly", () => {
+		const [, text] = alert("resolved", "Disk full", 'Group: "host:a" - The alert has been resolved.');
+		expect(text).toBe(
+			'Disk full\nResolved Sun Dec 13 02:20 EST\n\nDETAILS\n- Group: "host:a" - The alert has been resolved.\n',
+		);
+	});
+
+	it("shows a description it cannot sort in full, and only title and time without one", () => {
+		const prose = `The disk is nearly full.\n${"word ".repeat(20).trim()}\nSee the runbook: it has the steps.`;
+		const [, text] = alert("firing", "Disk full", prose);
+		expect(text).toBe(
+			`Disk full\nFired Sun Dec 13 02:20 EST\n\nWHY\nThe disk is nearly full.\n${"word ".repeat(12).trim()}\n${"word ".repeat(8).trim()}\nSee the runbook: it has the steps.\n`,
+		);
+		expect(alert("firing", "Disk full")).toEqual(["Disk full", "Disk full\nFired Sun Dec 13 02:20 EST\n"]);
+	});
+
+	it("puts a command from the description under COMMAND, unwrapped", () => {
+		const command = `sudo journalctl -u y.service ${"--no-pager ".repeat(8).trim()}`;
+		for (const description of [command, `Command: ${command}`, `Action: ${command}`, `Action: Read: ${command}`]) {
+			const [, text] = alert("firing", "Disk full", description);
+			expect(text).toContain(`\nCOMMAND\n${command}\n`);
+		}
+		expect(alert("firing", "Disk full", `Action: Read: ${command}`)[1]).toContain("\nACTION\nRead\n");
 	});
 
 	it("labels a stopped-reporting row with tower's own text", () => {
@@ -68,7 +126,7 @@ describe("relay mail", () => {
 		expect(body).toContain("Key: k1");
 	});
 
-	it("sends one summary line per key when more than one row is pending", () => {
+	it("groups a summary by state, one bullet per key, when more than one row is pending", () => {
 		const [subject, text] =
 			compose(config, [
 				row("a", "firing", "A is down"),
@@ -77,7 +135,23 @@ describe("relay mail", () => {
 				row("c", "stale", "C is quiet"),
 			]) ?? [];
 		expect(subject).toBe("ALERTS: Alerts: 3 changed");
-		expect(text).toBe("RESOLVED: A is down\nFIRING: B is down\nSTOPPED REPORTING: C is quiet\n");
+		expect(text).toBe("FIRING\n- B is down\n\nRESOLVED\n- A is down\n\nSTOPPED REPORTING\n- C is quiet\n");
+	});
+
+	it("drops a title's command from subjects and lists it unwrapped under the item", () => {
+		const command = `sudo systemctl restart ${"y".repeat(60)}.service`;
+		const [, summary] =
+			compose(config, [row("a", "firing", `A failed: ${command}`), row("b", "firing", "B is down")]) ?? [];
+		expect(summary).toBe(`FIRING\n- A failed\n  ${command}\n- B is down\n`);
+		const [stale] = compose(config, [row("a", "stale", `A failed: ${command}`)]) ?? [];
+		expect(stale).toBe("STOPPED REPORTING: Alerts: A failed");
+	});
+
+	it("caps a summary at 50 bullets and counts the rest", () => {
+		const rows = Array.from({ length: 53 }, (_, i) => row(`k${i}`, "firing", `Item ${i}`));
+		const [, text] = compose(config, rows) ?? [];
+		expect(text?.match(/^- /gm)).toHaveLength(50);
+		expect(text?.endsWith("- Item 49\n\nand 3 more\n")).toBe(true);
 	});
 
 	it("keeps every mime line under the header limit for a maximal title and description", () => {

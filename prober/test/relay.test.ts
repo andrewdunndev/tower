@@ -224,12 +224,16 @@ describe("incident", () => {
 });
 
 describe("verbatim mail", () => {
-	it("mails the sender's title as the subject and its description as the body", async () => {
+	it("mails the sender's title as the subject and its description under WHY", async () => {
 		const { runEnv, box } = mailbox();
 		await send(runEnv, hyperdx("ALERT"));
 		await send(runEnv, hyperdx("OK"), T0 + MINUTE);
 		expect(box.subjects).toEqual(["Alert for Errors - 12 exceeds 10", "Alert for Errors - 12 exceeds 10"]);
-		for (const body of box.bodies) expect(body.replaceAll("\r\n", "\n")).toBe("12 errors in the last 5 minutes");
+		const rest = "UTC\n\nWHY\n12 errors in the last 5 minutes\n";
+		expect(box.bodies.map((b) => b.replaceAll("\r\n", "\n"))).toEqual([
+			`Alert for Errors - 12 exceeds 10\nFired Thu Oct 8 12:00 ${rest}`,
+			`Alert for Errors - 12 exceeds 10\nResolved Thu Oct 8 12:01 ${rest}`,
+		]);
 	});
 
 	it("stores a title with accents and emoji as sent, and the digest line shows it", async () => {
