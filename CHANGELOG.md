@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The relay firing and resolved mail body is no longer the raw `description`: it is the title, the local time, then `WHY`, `ACTION`, `COMMAND` and `DETAILS`, with a `Time Range (UTC)` line dropped. The `ALERTS` body is grouped under `FIRING`, `RESOLVED` and `STOPPED REPORTING`. A title ending `: sudo ...` loses that command in subjects, lists and the digest; the firing, resolved and `ALERTS` mails show it unwrapped.
+- The `DIGEST` lists and counts `X failed` and `X failed for 2 hours` once when both are open or both closed.
 - The `DIGEST` body is restructured to read at a glance: `NEEDS ATTENTION` first, then `RESOLVED SINCE LAST DIGEST`, then the summary, which still ends the body. Each entry is a title line and an indented timing line, every line under 64 characters. A key is listed once, by relay and `deduplication_key`, so the count matches the open items. Closed `<service> logged <n> warnings` keys fold into one `Warnings logged:` line. A percent in a title shows as a whole number. The subject is unchanged. The `OPEN: <relay>:` and `<title>: fired ...` line formats are gone, and the summary reads `<up>/<total> checks up - <n> relay keys fired and closed` and `Mail: <sent> sent, <dead> dead`.
 - New optional `timezone` (an IANA name, default `UTC`) sets the zone of the times in the digest body. `digest` stays UTC.
 

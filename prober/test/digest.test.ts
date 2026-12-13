@@ -88,6 +88,35 @@ describe("digest body", () => {
 		expect(text).toContain("- svc-x logged 109 warnings\n");
 	});
 
+	it("lists a failed item and its failed-for twin once, and counts it once", () => {
+		const twins = [
+			item("host-a y.service failed: sudo systemctl status y", z(28, 3, 10), z(28, 4, 0), 4, true),
+			item("host-a y.service failed for 2 hours", z(28, 5, 10), z(28, 11, 0), 1, true),
+			item("host-b z.service failed", z(27, 13, 0), z(27, 15, 0), 1, false),
+			item("host-b z.service failed for 2 hours: sudo systemctl status z", z(27, 14, 0), z(27, 16, 0), 2, false),
+		];
+		const [s, t] = render(detroit, report(twins));
+		expect(s).toBe("DIGEST: Example status 2026-11-28: 1 need attention");
+		expect(t).toContain("- host-a y.service failed for 2 hours\n  fired 4x, open since Fri 22:10\n");
+		expect(t).toContain("- host-b z.service failed for 2 hours\n  2x, Fri 08:00-11:00\n");
+		expect(t.match(/y\.service|z\.service/g)).toHaveLength(2);
+		expect(t).not.toContain("sudo");
+	});
+
+	it("keeps a title with only a command after its colon", () => {
+		const [, t] = render(detroit, report([item(" : sudo x", z(28, 3, 10), z(28, 3, 10), 1, true)]));
+		expect(t).toContain("NEEDS ATTENTION\n- : sudo x\n  open since Fri 22:10\n");
+	});
+
+	it("keeps an open item apart from a closed twin", () => {
+		const apart = [
+			item("y.service failed", z(28, 3, 10), z(28, 3, 10), 1, false),
+			item("y.service failed for 2 hours", z(28, 5, 10), z(28, 5, 10), 1, true),
+		];
+		const [, t] = render(detroit, report(apart));
+		expect(t.match(/y\.service/g)).toHaveLength(2);
+	});
+
 	it("ends with the summary", () => {
 		expect(text.endsWith("Mail: 24 sent, 0 dead\n")).toBe(true);
 		expect(lines.at(-3)).toBe("14/14 checks up - 5 relay keys fired and closed");
@@ -139,6 +168,15 @@ describe("digest identity", () => {
 		const a = await attention(env.DB, config);
 		expect(a.items).toEqual([{ title: "disk full", n: 0, first: 1000, last: 1000, open: true }]);
 		expect(a.need).toBe(1);
+	});
+
+	it("drops a title's command before clipping a long title", async () => {
+		const held = `${"a".repeat(108)} full`;
+		const gone = `${"b".repeat(108)} gone`;
+		await open("telemetry", "k1", `${held}: sudo systemctl status y`);
+		await fired("telemetry", "k2", `${gone}: sudo systemctl status z`, 1);
+		const titles = (await attention(env.DB, config)).items.map((i) => i.title);
+		expect(titles.sort()).toEqual([held, gone]);
 	});
 
 	it("keeps the same key on two relays as two items", async () => {
