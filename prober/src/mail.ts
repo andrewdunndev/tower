@@ -19,6 +19,14 @@ const strip = (s: string, newlines: boolean) =>
 	s.normalize("NFKD").replace(newlines ? /[^\x20-\x7e\n]/g : /[^\x20-\x7e]/g, "");
 const ascii = (s: string) => strip(line(s), false);
 
+// A title may end in ': sudo ...': the command to paste, kept apart from the words.
+export function untail(title: string): [string, string?] {
+	const s = line(title);
+	const found = /^(.+?):\s+(sudo\s.+)$/.exec(s);
+	// A name that would be blank in an ascii subject keeps the whole title instead.
+	return found && ascii(found[1]).trim() ? [found[1], found[2]] : [s];
+}
+
 function target(c: Check): string {
 	switch (c.type) {
 		case "http":
@@ -77,22 +85,77 @@ function detail(reason: string | null): { title: string; description?: string } 
 	}
 }
 
-function relayMessage(relay: Relay, p: Pending): [subject: string, text: string] {
+const COMMAND = /^(?:Command:\s*(?=\S)|(?:\$\s+)?(?=sudo\s))(.+)$/;
+const LABEL_LINE = /^[A-Z][\w-]*(?: [\w()-]+)?: /;
+const THRESHOLD = /^-?\d.*\bexceeds\b|\bfalls below the threshold\b/;
+
+// Sorts a description's lines into sections. Only the UTC time range is dropped: the local time replaces it.
+function sections(description: string, titled?: string): string[] {
+	const why: string[] = [];
+	const action: string[] = [];
+	const details: string[] = [];
+	const commands: string[] = titled ? [titled] : [];
+	// The title's command is listed once; the sender's own repeats are steps and stay.
+	const add = (c: string) => {
+		if (c !== titled) commands.push(c);
+	};
+	for (const raw of description.split(/\r\n|\r|\n/)) {
+		const l = raw.replace(/\t/g, " ").trim();
+		if (!l || l.startsWith("Time Range (UTC):")) continue;
+		const command = COMMAND.exec(l);
+		const act = /^Action:\s*(.+)$/.exec(l)?.[1];
+		const words = (s: string) => s.replace(/\s+/g, " ");
+		if (command) add(command[1]);
+		else if (act) {
+			const [text, tail] = untail(act);
+			const alone = COMMAND.exec(text);
+			if (alone) add(alone[1]);
+			else action.push(...wrap("", words(text), ""));
+			if (tail) add(tail);
+		} else if (LABEL_LINE.test(l) || THRESHOLD.test(l)) details.push(...wrap("- ", words(l)));
+		else why.push(...wrap("", words(l), ""));
+	}
+	const all: [string, string[]][] = [
+		["WHY", why],
+		["ACTION", action],
+		["COMMAND", commands],
+		["DETAILS", details],
+	];
+	return all.flatMap(([heading, lines]) => (lines.length ? ["", heading, ...lines] : []));
+}
+
+function relayMessage(config: Instance, relay: Relay, p: Pending): [subject: string, text: string] {
 	const { title, description } = detail(p.reason);
-	if (p.kind !== "stale") return [line(title), description ?? ""];
+	const [name, command] = untail(title);
+	if (p.kind !== "stale") {
+		const c = clock(config.timezone);
+		const when = `${p.kind === "resolved" ? "Resolved" : "Fired"} ${c.full(p.at)} ${c.zone(p.at)}`;
+		const out = [...wrap("", name, ""), when, ...sections(description ?? "", command)];
+		return [name, `${out.join("\n")}\n`];
+	}
 	const at = new Date(p.at).toISOString();
 	const since = p.since === null ? null : new Date(p.since).toISOString();
 	const when = `No report within ${Math.round(relay.grace / MINUTE_MS)} minutes, closed ${at}.${since ? `\nFiring since ${since}.` : ""}`;
-	return [`${LABEL.stale}: ${clip(relay.name)}: ${clip(line(title))}`, `${title}\n${when}\nKey: ${p.key}\n`];
+	return [`${LABEL.stale}: ${clip(relay.name)}: ${clip(name)}`, `${title}\n${when}\nKey: ${p.key}\n`];
 }
 
 function relaySummary(relay: Relay, rows: Pending[]): [subject: string, text: string] {
 	const latest = new Map(rows.map((r) => [r.key, r]));
-	const lines = [...latest.values()]
-		.slice(0, SUMMARY_LINES)
-		.map((r) => `${LABEL[r.kind as keyof typeof LABEL]}: ${clip(line(detail(r.reason).title))}`);
-	if (latest.size > SUMMARY_LINES) lines.push(`and ${latest.size - SUMMARY_LINES} more`);
-	return [`ALERTS: ${clip(relay.name)}: ${latest.size} changed`, `${lines.join("\n")}\n`];
+	const shown = [...latest.values()].slice(0, SUMMARY_LINES);
+	const out: string[] = [];
+	for (const [kind, heading] of Object.entries(LABEL)) {
+		const group = shown.filter((r) => r.kind === kind);
+		if (!group.length) continue;
+		if (out.length) out.push("");
+		out.push(heading);
+		for (const r of group) {
+			const [name, command] = untail(detail(r.reason).title);
+			out.push(...wrap("- ", clip(name)));
+			if (command) out.push(`  ${command}`);
+		}
+	}
+	if (latest.size > SUMMARY_LINES) out.push("", `and ${latest.size - SUMMARY_LINES} more`);
+	return [`ALERTS: ${clip(relay.name)}: ${latest.size} changed`, `${out.join("\n")}\n`];
 }
 
 export interface Item {
@@ -184,6 +247,7 @@ function clock(zone: string) {
 			return x.hm === y.hm ? `${x.wd} ${x.hm}` : `${x.wd} ${x.hm}-${y.hm}`;
 		},
 		date: (t: number) => date.format(t).replace(",", ""),
+		full: (t: number) => `${date.format(t).replace(",", "")} ${time(t).hm}`,
 		zone: (t: number) => name.formatToParts(t).find((p) => p.type === "timeZoneName")?.value ?? zone,
 	};
 }
@@ -229,7 +293,28 @@ function body(config: Instance, p: Pending, a: Attention): string[] {
 	return out;
 }
 
-function digest(config: Instance, p: Pending, a: Attention): [string, string] {
+const LASTED = /^(.+ failed) for \d+ (?:minutes?|hours?|days?)$/;
+
+// Drops title commands, and lists "X failed" and "X failed for 2 hours" once when both are open or both closed.
+function fold(a: Attention): Attention {
+	const items = a.items.map((i) => ({ ...i, title: untail(i.title)[0] }));
+	const twins = new Set<Item>();
+	let need = a.need;
+	for (const long of items) {
+		const short = LASTED.exec(long.title)?.[1];
+		const twin = items.find((i) => i.title === short && i.open === long.open && !twins.has(i));
+		if (!twin) continue;
+		twins.add(twin);
+		long.n = Math.max(long.n, twin.n);
+		long.first = Math.min(long.first, twin.first);
+		long.last = Math.max(long.last, twin.last);
+		if (long.open) need--;
+	}
+	return { ...a, need, items: items.filter((i) => !twins.has(i)) };
+}
+
+function digest(config: Instance, p: Pending, report: Attention): [string, string] {
+	const a = fold(report);
 	const day = new Date(p.at).toISOString().slice(0, 10);
 	const title = `DIGEST: ${clip(config.title)} ${day}`;
 	return [`${title}: ${a.need === 0 ? "all up" : `${a.need} need attention`}`, `${body(config, p, a).join("\n")}\n`];
@@ -252,7 +337,7 @@ export function compose(
 		);
 	}
 	const relay = config.relays.find((r) => r.id === latest.check);
-	if (relay) return rows.length > 1 ? relaySummary(relay, rows) : relayMessage(relay, latest);
+	if (relay) return rows.length > 1 ? relaySummary(relay, rows) : relayMessage(config, relay, latest);
 	return latest.check === "" && latest.kind === "digest" ? digest(config, latest, report) : null;
 }
 

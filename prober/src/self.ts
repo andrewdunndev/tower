@@ -1,7 +1,7 @@
 import type { Instance } from "../../tools/schema.ts";
 import { d1Latch, type Latch, memoryLatch, REPEAT_HOURS, selfAlert } from "./latch.ts";
 import { allowance, MAX_KEYS, MINUTE_MS } from "./limits.ts";
-import type { Attention, Item } from "./mail.ts";
+import { type Attention, type Item, untail } from "./mail.ts";
 import { DEPLOY_GRACE_MS, interval, STUCK_PREFIX, selfName, staleWindow } from "./status.ts";
 
 const HEALTH_FLOOR_MS = 5 * MINUTE_MS;
@@ -168,7 +168,7 @@ export async function attention(db: D1Database, config: Instance): Promise<Atten
 	for (const r of fired.results) {
 		if (names.has(String(r.id)))
 			kept.set(`${r.id}\0${r.key}`, {
-				title: String(r.title).slice(0, TITLE_CLIP),
+				title: untail(String(r.title))[0].slice(0, TITLE_CLIP),
 				n: Number(r.n),
 				first: Number(r.first_at),
 				last: Number(r.last_at),
@@ -179,7 +179,7 @@ export async function attention(db: D1Database, config: Instance): Promise<Atten
 		const id = `${r.id}\0${r.key}`;
 		if (listed.has(String(r.id)) && !kept.has(id))
 			kept.set(id, {
-				title: String(r.title).slice(0, TITLE_CLIP),
+				title: untail(String(r.title))[0].slice(0, TITLE_CLIP),
 				n: 0,
 				first: Number(r.since),
 				last: Number(r.since),
