@@ -119,6 +119,36 @@ DETAILS
 		expect(alert("firing", "Disk full", `Action: Read: ${command}`)[1]).toContain("\nACTION\nRead\n");
 	});
 
+	it("lists the title's command once and keeps the sender's repeated lines", () => {
+		const description = "sudo x\nsudo a\nAction: sudo x\nsudo b\nsudo a";
+		expect(alert("firing", "A failed: sudo x", description)[1]).toBe(
+			"A failed\nFired Sun Dec 13 02:20 EST\n\nCOMMAND\nsudo x\nsudo a\nsudo b\nsudo a\n",
+		);
+	});
+
+	it("takes a shell prompt off a command", () => {
+		const [, text] = alert("firing", "Disk full", "$ sudo systemctl restart y.service");
+		expect(text).toContain("\nCOMMAND\nsudo systemctl restart y.service\n");
+	});
+
+	it("lists a falls-below threshold line under DETAILS", () => {
+		const [, text] = alert("firing", "Disk full", "Free space 4% falls below the threshold of 10%");
+		expect(text).toContain("\nDETAILS\n- Free space 4% falls below the threshold of 10%\n");
+	});
+
+	it("keeps the whole title when nothing readable comes before its command", () => {
+		for (const title of [" : sudo x", "\n: sudo x", "\u0414\u0438\u0441\u043a: sudo x"]) {
+			const [subject, text] = alert("firing", title);
+			const header = mime("a@example.com", "b@example.com", subject, text).split("\r\n")[2];
+			expect(header).toMatch(/^Subject: +: sudo x$/);
+			expect(text).toMatch(/^.*: sudo x\nFired /);
+		}
+		const [, summary] = compose(config, [row("a", "firing", " : sudo x"), row("b", "firing", "B is down")]) ?? [];
+		expect(summary).toBe("FIRING\n- : sudo x\n- B is down\n");
+		const [stale] = compose(config, [row("a", "stale", "\n: sudo x")]) ?? [];
+		expect(stale).toBe("STOPPED REPORTING: Alerts:  : sudo x");
+	});
+
 	it("labels a stopped-reporting row with tower's own text", () => {
 		const [stale, body] = compose(config, [row("k1", "stale", "Disk full")]) ?? [];
 		expect(stale).toBe("STOPPED REPORTING: Alerts: Disk full");

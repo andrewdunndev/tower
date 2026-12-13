@@ -23,7 +23,8 @@ const ascii = (s: string) => strip(line(s), false);
 export function untail(title: string): [string, string?] {
 	const s = line(title);
 	const found = /^(.+?):\s+(sudo\s.+)$/.exec(s);
-	return found ? [found[1], found[2]] : [s];
+	// A name that would be blank in an ascii subject keeps the whole title instead.
+	return found && ascii(found[1]).trim() ? [found[1], found[2]] : [s];
 }
 
 function target(c: Check): string {
@@ -93,27 +94,31 @@ function sections(description: string, titled?: string): string[] {
 	const why: string[] = [];
 	const action: string[] = [];
 	const details: string[] = [];
-	const commands = new Set(titled ? [titled] : []);
+	const commands: string[] = titled ? [titled] : [];
+	// The title's command is listed once; the sender's own repeats are steps and stay.
+	const add = (c: string) => {
+		if (c !== titled) commands.push(c);
+	};
 	for (const raw of description.split(/\r\n|\r|\n/)) {
 		const l = raw.replace(/\t/g, " ").trim();
 		if (!l || l.startsWith("Time Range (UTC):")) continue;
 		const command = COMMAND.exec(l);
 		const act = /^Action:\s*(.+)$/.exec(l)?.[1];
 		const words = (s: string) => s.replace(/\s+/g, " ");
-		if (command) commands.add(command[1]);
+		if (command) add(command[1]);
 		else if (act) {
 			const [text, tail] = untail(act);
 			const alone = COMMAND.exec(text);
-			if (alone) commands.add(alone[1]);
+			if (alone) add(alone[1]);
 			else action.push(...wrap("", words(text), ""));
-			if (tail) commands.add(tail);
+			if (tail) add(tail);
 		} else if (LABEL_LINE.test(l) || THRESHOLD.test(l)) details.push(...wrap("- ", words(l)));
 		else why.push(...wrap("", words(l), ""));
 	}
 	const all: [string, string[]][] = [
 		["WHY", why],
 		["ACTION", action],
-		["COMMAND", [...commands]],
+		["COMMAND", commands],
 		["DETAILS", details],
 	];
 	return all.flatMap(([heading, lines]) => (lines.length ? ["", heading, ...lines] : []));
