@@ -31,7 +31,7 @@ Shared as-is: no roadmap, no support promise. Design after [herdr.dev](https://h
 
 - The page and `/api/status` carry check names, status, uptime and times. They never carry a URL, hostname, address, port or failure reason.
 - The page holds no secrets and no storage. The prober is the only owner of D1.
-- Failure reasons go only to the alert mail and the Worker log.
+- Failure reasons go only to the `DOWN` and `DIGEST` mails and the Worker log.
 - Heartbeat tokens are stored as sha256 hashes; the plaintext never enters your config.
 - A check that has not run recently reads as unknown, so a stopped prober cannot leave a stale green page.
 

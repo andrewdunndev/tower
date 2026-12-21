@@ -1,4 +1,5 @@
 import type { Instance } from "../../tools/schema.ts";
+import { type Down, downSet } from "./cause.ts";
 import { d1Latch, type Latch, memoryLatch, REPEAT_HOURS, selfAlert } from "./latch.ts";
 import { allowance, MAX_KEYS, MINUTE_MS } from "./limits.ts";
 import { type Attention, type Item, untail } from "./mail.ts";
@@ -144,9 +145,9 @@ function stuckWrites(db: D1Database, config: Instance, t: number): D1PreparedSta
 	];
 }
 
-export async function attention(db: D1Database, config: Instance): Promise<Attention> {
-	const [down, open, fired, mail, flags, sent, seen] = await db.batch<Record<string, string | number>>([
-		db.prepare(`SELECT "check" AS id FROM state WHERE avail = 0`),
+export async function attention(db: D1Database, config: Instance, known?: Down[] | null): Promise<Attention> {
+	const down = known ?? (await downSet(db, config));
+	const [open, fired, mail, flags, sent, seen] = await db.batch<Record<string, string | number>>([
 		db.prepare(
 			`SELECT k.relay AS id, k."key" AS key, k.title, k.since FROM relay_keys k WHERE NOT EXISTS (SELECT 1 FROM relay_fired f WHERE f.relay = k.relay AND f."key" = k."key") ORDER BY k.relay, k.since`,
 		),
@@ -167,7 +168,6 @@ export async function attention(db: D1Database, config: Instance): Promise<Atten
 		...config.relays.map((r) => [r.id, r.name] as const),
 	]);
 	const listed = new Set(config.relays.filter((r) => !r.maintenance).map((r) => r.id));
-	const downChecks = down.results.filter((r) => config.checks.some((c) => c.id === r.id));
 	const kept = new Map<string, Item>();
 	for (const r of fired.results) {
 		if (names.has(String(r.id)))
@@ -194,7 +194,7 @@ export async function attention(db: D1Database, config: Instance): Promise<Atten
 	}
 	const items = [...kept.values()];
 	const standing = items.filter((i) => i.open).length;
-	const before = down.results.flatMap((r) => (names.has(String(r.id)) ? [`DOWN: ${names.get(String(r.id))}`] : []));
+	const before = down.map((d) => `DOWN: ${d.name}`);
 	const after = flags.results.flatMap((r) => {
 		const key = String(r.key);
 		const relay = key.startsWith("full:") ? names.get(key.slice(5)) : undefined;
@@ -206,9 +206,10 @@ export async function attention(db: D1Database, config: Instance): Promise<Atten
 	if (dead > 0) after.push(`MAIL: ${dead} dead`);
 	return {
 		lines: [...before, ...after],
+		down,
 		items,
 		need: before.length + after.length + standing,
-		up: config.checks.length - downChecks.length,
+		up: config.checks.length - down.length,
 		total: config.checks.length,
 		closed: items.length - standing,
 		sent: Number(sent.results[0].n),
