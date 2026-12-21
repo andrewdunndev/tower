@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
+import { versionFlags } from "./git.ts";
 import { root, StageError, stage } from "./stage.ts";
 
 type DbState = "present" | "absent" | "unknown";
@@ -38,7 +39,7 @@ function main() {
 	}
 
 	const config = ["-c", "../.tower/prober.wrangler.json"];
-	const dry = dryRun ? ["--dry-run"] : [];
+	const opts = [...versionFlags(instance, root), ...(dryRun ? ["--dry-run"] : [])];
 	const steps = plan(dryRun ? "unknown" : databaseState(bin, name), dryRun);
 	if (steps === "abort") {
 		console.error("tower: could not read the D1 database list; nothing was deployed.");
@@ -46,11 +47,11 @@ function main() {
 	}
 	for (const step of steps) {
 		if (step === "migrate") wrangler("prober", "d1", "migrations", "apply", "DB", "--remote", ...config);
-		else wrangler("prober", "deploy", ...config, ...dry);
+		else wrangler("prober", "deploy", ...config, ...opts);
 	}
 	run("npm", ["run", "build", "-w", "page"]);
-	wrangler("page", "deploy", "--route", `${domain}/*`, ...dry);
-	if (outside) wrangler("outside", "deploy", "-c", "../.tower/outside.wrangler.json", ...dry);
+	wrangler("page", "deploy", "--route", `${domain}/*`, ...opts);
+	if (outside) wrangler("outside", "deploy", "-c", "../.tower/outside.wrangler.json", ...opts);
 }
 
 function databaseState(bin: string, name: string): DbState {

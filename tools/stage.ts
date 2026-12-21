@@ -70,7 +70,8 @@ function wranglerConfigs(name: string, out: string, outside: boolean) {
 	};
 }
 
-export function stage(instance: string, out = join(root, ".tower")): Omit<Instance, "maintenance"> {
+/** Reads and validates an instance; writes nothing. */
+export function load(instance: string) {
 	let config: unknown;
 	try {
 		config = JSON.parse(readFileSync(join(instance, "tower.json"), "utf8"));
@@ -94,6 +95,11 @@ export function stage(instance: string, out = join(root, ".tower")): Omit<Instan
 		for (const { file, note } of parsedNotes) errors.push(...unknownIds(file, note, parsed.data.checks));
 	}
 	if (errors.length || !parsed.success) throw new StageError(errors);
+	return { parsed, parsedNotes };
+}
+
+export function stage(instance: string, out = join(root, ".tower")): Omit<Instance, "maintenance"> {
+	const { parsed, parsedNotes } = load(instance);
 
 	rmSync(out, { recursive: true, force: true });
 	mkdirSync(join(out, "notes"), { recursive: true });
