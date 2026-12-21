@@ -4,7 +4,7 @@ import { instanceSchema, noteSchema } from "./schema.ts";
 
 type Json = Record<string, unknown>;
 
-const http: Json = { id: "web", type: "http", name: "Web", url: "https://www.example.com/" };
+const http: Json = { id: "web", type: "http", name: "Web", url: "https://www.example.com/", contains: "ok" };
 const instance = (...checks: Json[]) => ({ ...fixture, checks });
 
 function messages(input: unknown): string[] {
@@ -82,6 +82,39 @@ describe("instance", () => {
 		expect(messages(instance({ ...http, expect_status: 302 }))).toContain(
 			"Access-gated targets: use a bypass path or a heartbeat.",
 		);
+	});
+
+	describe("an http check says what a healthy answer is", () => {
+		const { contains: _, ...bare } = http;
+		const refusal = 'Check "web" does not say what a healthy answer is: set expect_status, contains or json.';
+
+		it.each([
+			["nothing", {}],
+			["only absent", { absent: "error" }],
+		])("rejects %s", (_, extra) => {
+			expect(messages(instance({ ...bare, ...extra }))).toEqual([refusal]);
+		});
+
+		it.each([
+			["expect_status", { expect_status: 200 }],
+			["contains", { contains: "ok" }],
+			["json", { json: { path: "status", equals: "ok" } }],
+		])("accepts %s alone", (_, extra) => {
+			expect(messages(instance({ ...bare, ...extra }))).toEqual([]);
+		});
+
+		it("names each check that does not", () => {
+			expect(messages(instance(bare, { ...http, id: "fine" }, { ...bare, id: "api" }))).toEqual([
+				refusal,
+				refusal.replace("web", "api"),
+			]);
+		});
+
+		it("asks nothing of tcp, dns, tls and heartbeat checks", () => {
+			const others = fixture.checks.filter((c) => c.type !== "http");
+			expect(new Set(others.map((c) => c.type))).toEqual(new Set(["tcp", "dns", "tls", "heartbeat"]));
+			expect(messages(instance(...others))).toEqual([]);
+		});
 	});
 
 	it("rejects a malformed duration", () => {

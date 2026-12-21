@@ -59,6 +59,22 @@ describe("http probe", () => {
 		expect(await probe({ absent: "error" }, ok("an error"))).toBe("found forbidden text");
 	});
 
+	it.each([
+		["contains", { contains: "ok" }],
+		["json", { json: { path: "status", equals: "ok" } }],
+	])("expects 200 of a check that declares only %s", async (_, declared) => {
+		const only = { ...declared, expect_status: undefined };
+		const body = '{"status":"ok"}';
+		expect(await probe(only, respond(200, body))).toBeNull();
+		expect(await probe(only, respond(201, body))).toBe("HTTP 201");
+		expect(await probe(only, respond(500, body))).toBe("HTTP 500");
+	});
+
+	it("expects the declared status instead of 200", async () => {
+		expect(await probe({ expect_status: 401 }, respond(401))).toBeNull();
+		expect(await probe({ expect_status: 401 }, respond(200))).toBe("HTTP 200");
+	});
+
 	it("checks a json path", async () => {
 		const json = { path: "data.status", equals: "ok" };
 		expect(await probe({ json }, ok('{"data":{"status":"ok"}}'))).toBeNull();

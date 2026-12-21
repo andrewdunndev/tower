@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 import { type Attention, compose, digestState, type Item, NONE } from "../src/mail.ts";
 import { attention } from "../src/self.ts";
-import { all, makeConfig, reset } from "./util.ts";
+import { all, makeConfig, reset, web } from "./util.ts";
 
 beforeEach(reset);
 
@@ -137,7 +137,7 @@ describe("digest body", () => {
 });
 
 describe("digest identity", () => {
-	const config = makeConfig([{ id: "web", type: "http", name: "Web", url: "https://www.example.com/" }], {
+	const config = makeConfig([web], {
 		relays: [
 			{ id: "telemetry", name: "Telemetry", token_sha256: "a".repeat(64), digest_only: true, grace: "7d" },
 			{ id: "other", name: "Other", token_sha256: "b".repeat(64), digest_only: true, grace: "7d" },

@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, inject, it } from "vitest";
 import { tick } from "../src/run.ts";
-import { all, mailbox, makeConfig, reset, T0 } from "./util.ts";
+import { all, mailbox, makeConfig, reset, T0, web } from "./util.ts";
 
 beforeEach(reset);
 
 describe("http over the real fetch", () => {
 	it("reads a 200 as ok when tick runs with its default fetch", async () => {
 		const { runEnv } = mailbox();
-		const parsed = makeConfig([{ id: "local", type: "http", name: "Local", url: "http://local.example.com/" }]);
+		const parsed = makeConfig([web]);
 		const config = {
 			...parsed,
 			checks: parsed.checks.map((c) => ({ ...c, url: `http://127.0.0.1:${inject("httpPort")}/` })),

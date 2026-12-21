@@ -93,7 +93,7 @@ const http = z.strictObject({
 		.min(100)
 		.max(599)
 		.refine((s) => s < 300 || s >= 400, "Access-gated targets: use a bypass path or a heartbeat.")
-		.default(200),
+		.optional(),
 	allow_cache: z.boolean().default(false),
 	contains: z.string().optional(),
 	absent: z.string().optional(),
@@ -233,6 +233,13 @@ export const instanceSchema = z
 				});
 			}
 			seen.add(c.id);
+			if (c.type === "http" && c.expect_status === undefined && c.contains === undefined && !c.json) {
+				ctx.addIssue({
+					code: "custom",
+					path: ["checks", i],
+					message: `Check "${c.id}" does not say what a healthy answer is: set expect_status, contains or json.`,
+				});
+			}
 		}
 		const probes = inst.checks.filter((c) => c.type !== "heartbeat").length;
 		const shortest = Math.min(...inst.checks.map((c) => (c.type === "heartbeat" ? MINUTE_MS : c.every)));

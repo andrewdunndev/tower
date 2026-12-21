@@ -28,7 +28,7 @@ function dig(value: unknown, path: string): unknown {
 }
 
 async function judge(c: HttpCheck, res: Response): Promise<string | null> {
-	if (res.status !== c.expect_status) {
+	if (res.status !== (c.expect_status ?? 200)) {
 		await res.body?.cancel();
 		return `HTTP ${res.status}`;
 	}
