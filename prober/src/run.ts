@@ -194,7 +194,7 @@ export async function tick(
 			timed.push({ at: writes.length, sample: { check: check.id, at: t, ms, ok: outcome.verdict === "ok" } });
 		writes.push(
 			env.DB.prepare(
-				`UPDATE state SET avail = ?3, degraded = ?4, fails = ?5, passes = ?6, since = ?7, last_conclusive = COALESCE(?8, last_conclusive), last_run = ?9, reason = ?10, config_error = ?11, mailed = ?12, recent = ?13 WHERE "check" = ?1 AND slot = ?2`,
+				`UPDATE state SET avail = ?3, degraded = ?4, fails = ?5, passes = ?6, since = ?7, last_conclusive = COALESCE(?8, last_conclusive), last_run = ?9, reason = CASE WHEN ?14 THEN reason ELSE ?10 END, config_error = ?11, mailed = ?12, recent = ?13 WHERE "check" = ?1 AND slot = ?2`,
 			).bind(
 				check.id,
 				row.slot,
@@ -209,6 +209,8 @@ export async function tick(
 				outcome.verdict === "config-error" ? 1 : 0,
 				mail ? (next.avail ? 1 : 0) : row.mailed,
 				JSON.stringify(recent),
+				// A check still down keeps the reason it failed with through a pass or an inconclusive run.
+				!next.avail && outcome.verdict !== "down" ? 1 : 0,
 			),
 		);
 		if (!conclusive) continue;

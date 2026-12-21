@@ -144,6 +144,18 @@ describe("a host outage", () => {
 		expect(open).not.toMatch(/521|refused|connect failed|missed its deadline/);
 	});
 
+	it("keeps the cause of a check that has passed once and is not up yet", async () => {
+		const { run, mails } = harness();
+		await run(config, 0);
+		for (const m of [1, 2, 3]) await run(config, m, down(521), false);
+		await run(config, 4);
+		const [, [, text], [, digest]] = mails();
+		expect(text).toContain(`Likely one cause: 6 checks, origin refused, down together since`);
+		expect(digest).toContain("- DOWN: a.example.com\n  origin refused (HTTP 521) since Thu 12:03, with 5 others\n");
+		await run(config, 5);
+		expect(await all(`SELECT avail, reason FROM state WHERE "check" = 'a'`)).toEqual([{ avail: 1, reason: null }]);
+	});
+
 	it("does not send the digest again when only the reason changed", async () => {
 		const { box, run } = harness();
 		await run(config, 0);
