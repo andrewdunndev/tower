@@ -15,7 +15,8 @@
 		"test": "npm run build -w page && vitest run",
 		"lint": "biome check",
 		"typecheck": "npm run typecheck -w prober && npm run typecheck -w page && npm run typecheck -w outside && tsc -p tools",
-		"deploy": "node tools/deploy.ts"
+		"deploy": "node tools/deploy.ts",
+		"plan": "node tools/plan.ts"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.6.10",

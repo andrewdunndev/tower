@@ -48,6 +48,27 @@ Authenticate wrangler with `npx wrangler login` or `CLOUDFLARE_API_TOKEN`. An AP
 
 The command validates the instance, applies D1 migrations, deploys the prober, builds the page and deploys it on the instance `domain`. On the first deploy the prober creates the D1 database and the migrations follow. A `SELF-CHECK FAILING: database writes` mail in that minute is spurious. `--dry-run` validates, builds and bundles without deploying, and needs no account id or credentials. Services show as unknown until the first round. The page Worker also carries a minute cron.
 
+### Plan
+
+Keep the instance directory in git. Each deploy records its commit as the Worker version's tag and the tower commit in the version's message, and the plan compares what is live with your working tree:
+
+```sh
+npm run plan -- path/to/instance
+```
+
+It prints the tower commits between the live version and this checkout, the diff of `tower.json`, `notes/`, `theme.css` and `favicon.svg`, pending D1 migrations, and check ids that start with no history or lose it. Token hashes print as `(changed)` or `(unchanged)`. It only reads, and needs the account id and credentials of the deploy. It says `No changes.` only when it could compare everything. Otherwise it says why it could not:
+
+- The live version has no tag: an edit in the dashboard, `wrangler secret put` or a deploy by an older tower can cause it. The plan then compares with the newest tagged version.
+- The live tag ends in `-dirty`: that deploy included uncommitted edits, which are in no commit.
+- The live commit is not in your clone: fetch it, or it was deployed before it was pushed.
+- The instance or the tower checkout has uncommitted edits.
+- The instance is not in git: only tower and D1 are compared.
+- A read from Cloudflare failed.
+
+A failed read or a missing commit exits 1. `--from <commit>[:<tower commit>]` compares with commits you name instead of the live version. It reads neither Cloudflare nor D1 and needs no account id or credentials.
+
+### Route
+
 The `domain/*` route needs a proxied DNS record in the zone to receive traffic. If the hostname has no record, add a placeholder such as `AAAA` `100::` with the proxy on.
 
 ## tls checks
