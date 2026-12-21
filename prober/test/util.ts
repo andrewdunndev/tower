@@ -8,7 +8,7 @@ export const MINUTE = 60_000;
 export const VERSION = { id: "v1" };
 export const T0 = Math.floor(Date.UTC(2026, 9, 8, 12) / MINUTE) * MINUTE;
 
-export const web = { id: "web", type: "http", name: "Web", url: "https://www.example.com/" };
+export const web = { id: "web", type: "http", name: "Web", url: "https://www.example.com/", expect_status: 200 };
 
 export function makeConfig(
 	checks: object[] = [web],

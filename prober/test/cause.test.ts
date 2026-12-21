@@ -15,6 +15,7 @@ const site = (id: string, extra: object = {}) => ({
 	type: "http",
 	name: `${id}.example.com`,
 	url: `https://${id}.example.com/`,
+	expect_status: 200,
 	...extra,
 });
 const beat = (id: string) => ({

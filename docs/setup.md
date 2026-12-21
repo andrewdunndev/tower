@@ -10,6 +10,8 @@
 
 `tower.json` ([`example/`](../example) is a starter) names the instance with a required `name`, a slug of lowercase letters, digits and hyphens, at most 54 characters. It derives every Cloudflare resource: Workers `<name>-prober` and `<name>-page`, the service binding between them and the D1 database `<name>`. With `"outside": true` also the Worker `<name>-outside` and the D1 database `<name>-outside`. Two instances with different names can share an account. Renaming deploys a new, empty instance and leaves the old Workers and D1 database in place to delete by hand.
 
+Every http check says what a healthy answer is with at least one of `expect_status`, `contains` or `json`; an instance with one that does not fails validation. `absent` alone is not enough, because an empty page passes it. A check without `expect_status` expects 200.
+
 Notes are Markdown files in `notes/` with this frontmatter:
 
 ```md
@@ -100,7 +102,7 @@ Two or more checks with the same cause that went down within 10 minutes likely s
 Mail goes to `alert.to` unless a check or relay names its own `to`: one address, or a list of up to 5. `to` replaces `alert.to`, so list `alert.to` as well to keep a copy. For a larger team, use a group address.
 
 ```json
-{ "id": "api", "type": "http", "name": "API", "url": "https://api.example.com/health", "to": ["api@example.com", "oncall@example.com"] }
+{ "id": "api", "type": "http", "name": "API", "url": "https://api.example.com/health", "expect_status": 200, "to": ["api@example.com", "oncall@example.com"] }
 ```
 
 `recovery` (default `true`) on a check or relay says whether its recovery mails: the `UP`, or the relay's resolved mail. Set `"recovery": false` for everything that is not worth a mail when it clears; the `DOWN` or firing mail still goes, a `DOWN` or firing still unsent when the check recovers is dropped instead of mailed late, and a later failure mails again. To hold a check before it mails, use `down_after` (consecutive failures, default 3): with `every` of 1 minute, `"down_after": 5` mails after 5 failing minutes and nothing for a shorter blip.

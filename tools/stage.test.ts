@@ -34,6 +34,17 @@ describe("a broken instance", () => {
 		);
 		expect(existsSync(out)).toBe(false);
 	});
+
+	it("an http check that declares no healthy answer is rejected before anything is staged", () => {
+		const dir = mkdtempSync(join(tmpdir(), "tower-reject-"));
+		const { contains: _, ...bare } = fixture.checks[0];
+		writeFileSync(join(dir, "tower.json"), JSON.stringify({ ...fixture, checks: [bare] }));
+		const out = join(mkdtempSync(join(tmpdir(), "tower-reject-out-")), "out");
+		expect(() => stage(dir, out)).toThrow(
+			'tower.json: checks.0: Check "web" does not say what a healthy answer is: set expect_status, contains or json.',
+		);
+		expect(existsSync(out)).toBe(false);
+	});
 });
 
 const stageNamed = (name: string, extra: object = {}) => {
