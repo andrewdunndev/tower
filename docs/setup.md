@@ -62,10 +62,11 @@ It prints the tower commits between the live version and this checkout, the diff
 - The live tag ends in `-dirty`: that deploy included uncommitted edits, which are in no commit.
 - The live commit is not in your clone: fetch it, or it was deployed before it was pushed.
 - The instance or the tower checkout has uncommitted edits.
+- `tower.json`, `theme.css`, `favicon.svg`, `notes` or a note is a symlink: git records the link, not the file it points to.
 - The instance is not in git: only tower and D1 are compared.
 - A read from Cloudflare failed.
 
-A failed read or a missing commit exits 1. `--from <commit>[:<tower commit>]` compares with commits you name instead of the live version. It reads neither Cloudflare nor D1 and needs no account id or credentials.
+Control characters print as `�`. A failed read or a missing commit exits 1. `--from <commit>[:<tower commit>]` compares with commits you name instead of the live version. It reads neither Cloudflare nor D1 and needs no account id or credentials.
 
 ### Route
 

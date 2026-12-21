@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { readdirSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { z } from "zod";
@@ -29,6 +29,20 @@ const d1Shape = z.tuple([
 type Version = z.output<typeof versionShape>;
 
 class ReadError extends Error {}
+
+/** Shows control characters instead of sending them to the terminal; replaced, not dropped, so a change made of them still shows. */
+const printable = (text: string) => text.replace(/[^\P{Cc}\n\t]/gu, "\ufffd");
+
+/** Instance files that are symlinks: a deploy reads the target, git records only the link. */
+function symlinks(instance: string): string[] {
+	const isLink = (file: string) =>
+		lstatSync(join(instance, file), { throwIfNoEntry: false })?.isSymbolicLink() ?? false;
+	const notes = existsSync(join(instance, "notes")) && !isLink("notes") ? readdirSync(join(instance, "notes")) : [];
+	return [
+		...["tower.json", "theme.css", "favicon.svg", "notes"],
+		...notes.filter((f) => f.endsWith(".md")).map((f) => `notes/${f}`),
+	].filter(isLink);
+}
 
 /** wrangler's own words for a failure, without colours, its log path or anything that could be a credential. */
 function wranglerError(r: ReturnType<Run>): string {
@@ -112,6 +126,11 @@ export function plan(instance: string, run: Run, from?: string, tower = root): {
 	} else if (config.dirty) {
 		doubt("The instance has uncommitted edits: the diff includes them, and a deploy now would be tagged -dirty.");
 	}
+	for (const file of symlinks(instance)) {
+		doubt(
+			`${file} is a symlink: a deploy reads its target, but git records only the link, so edits to it do not show.`,
+		);
+	}
 	if ("error" in code) doubt(`No tower log: ${tower} is not in a git checkout with a commit (${code.error}).`);
 	else if (code.dirty) doubt("The tower checkout has uncommitted edits, which a deploy now would include.");
 
@@ -153,8 +172,9 @@ export function plan(instance: string, run: Run, from?: string, tower = root): {
 		const [configRev, towerRev] = rev.split(":");
 		const resolve = (dir: string, r: string) => {
 			const found = git(dir, "rev-parse", "--verify", "--quiet", "--end-of-options", `${r}^{commit}`);
-			if (!found.ok) fail(`${r}: no such commit in the clone at ${dir}. Fetch it, or check the name.`);
-			return parseRef(found.out.trim()) ?? undefined;
+			const commit = found.ok ? parseRef(found.out.trim()) : null;
+			if (!commit) fail(`${r}: no such commit in the clone at ${dir}. Fetch it, or check the name.`);
+			return commit ?? undefined;
 		};
 		if (!towerRev) doubt("tower: not compared. Name the deployed commit too: --from <commit>:<tower commit>.");
 		return [
@@ -250,10 +270,12 @@ export function plan(instance: string, run: Run, from?: string, tower = root): {
 	if (!certain) say("This plan is incomplete, for the reasons above.");
 	else if (!changed) say("No changes.");
 	return {
-		text: `${lines
-			.join("\n")
-			.replace(/\n{3,}/g, "\n\n")
-			.trim()}\n`,
+		text: printable(
+			`${lines
+				.join("\n")
+				.replace(/\n{3,}/g, "\n\n")
+				.trim()}\n`,
+		),
 		ok,
 	};
 }
@@ -275,7 +297,7 @@ function main() {
 		if (args.positionals.length === 1) [instance] = args.positionals;
 		from = args.values.from;
 	} catch (e) {
-		console.error((e as Error).message);
+		console.error(printable((e as Error).message));
 	}
 	if (!instance) {
 		console.error("usage: node tools/plan.ts <instance-dir> [--from <commit>[:<tower commit>]]");
@@ -286,8 +308,8 @@ function main() {
 		process.stdout.write(text);
 		process.exitCode = ok ? 0 : 1;
 	} catch (e) {
-		if (!(e instanceof StageError)) throw e;
-		console.error(e.message);
+		const error = e as Error;
+		console.error(printable(e instanceof StageError ? e.message : (error.stack ?? error.message)));
 		process.exit(1);
 	}
 }

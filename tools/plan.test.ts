@@ -1,5 +1,14 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	renameSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -12,6 +21,7 @@ const OLD = "a".repeat(64);
 const NEW = "b".repeat(64);
 const ID = "11111111-2222-4333-8444-555555555555";
 const OTHER = "99999999-2222-4333-8444-555555555555";
+const NOTE = "---\ntitle: T\nkind: incident\nstart: 2026-01-01T00:00:00Z\n---\n";
 const MIGRATIONS = ["0001_init.sql", "0002_more.sql"];
 
 type Check = Record<string, unknown>;
@@ -118,6 +128,13 @@ describe("versionFlags", () => {
 		expect(versionFlags(s.instance, s.tower)[1]).toBe(`${s.config}-dirty`);
 		rmSync(join(s.instance, "theme.css"));
 		put(s.instance, [web]);
+		expect(versionFlags(s.instance, s.tower)[1]).toBe(`${s.config}-dirty`);
+	});
+
+	it("marks an untracked note when git is set not to show untracked files", () => {
+		const s = setup();
+		git(s.repo, "config", "status.showUntrackedFiles", "no");
+		writeFileSync(join(s.instance, "notes/new.md"), NOTE);
 		expect(versionFlags(s.instance, s.tower)[1]).toBe(`${s.config}-dirty`);
 	});
 
@@ -308,11 +325,25 @@ describe("plan never says No changes when it cannot know", () => {
 	it("an untracked or ignored note", () => {
 		const s = setup();
 		writeFileSync(join(s.repo, ".git/info/exclude"), "b.md\n");
-		const note = "---\ntitle: T\nkind: incident\nstart: 2026-01-01T00:00:00Z\n---\n";
-		for (const f of ["a.md", "b.md"]) writeFileSync(join(s.instance, "notes", f), note);
+		for (const f of ["a.md", "b.md"]) writeFileSync(join(s.instance, "notes", f), NOTE);
 		const r = plan(s.instance, wrangler({ view: tagged(s.config, s.code) }), undefined, s.tower);
 		unsure(r);
 		expect(r.text).toContain("untracked, deployed as it is: notes/a.md\nuntracked, deployed as it is: notes/b.md\n");
+	});
+
+	it("a symlinked instance file, which it names", () => {
+		for (const file of ["tower.json", "theme.css", "favicon.svg", "notes", "notes/a.md"]) {
+			const s = setup();
+			const target = join(scratch(), "target");
+			writeFileSync(join(s.instance, "notes/a.md"), NOTE);
+			for (const f of ["theme.css", "favicon.svg"]) writeFileSync(join(s.instance, f), "");
+			renameSync(join(s.instance, file), target);
+			symlinkSync(target, join(s.instance, file));
+			const config = commit(s.repo, "link");
+			const r = plan(s.instance, wrangler({ view: tagged(config, s.code) }), undefined, s.tower);
+			unsure(r);
+			expect(r.text.match(/^.* is a symlink:/gm)).toEqual([`${file} is a symlink:`]);
+		}
 	});
 
 	it("a version deployed from a dirty tree", () => {
@@ -400,6 +431,42 @@ describe("plan and credentials", () => {
 	});
 });
 
+describe("plan and control characters", () => {
+	const raw = /[^\P{Cc}\n\t]/u;
+
+	it("replaces them from every source, so a CR-only change still shows", () => {
+		const s = setup();
+		const text = readFileSync(join(s.instance, "tower.json"), "utf8");
+		writeFileSync(join(s.instance, "tower.json"), text.replace('"Demo",', '"Demo"\r,'));
+		commit(s.repo, "carriage return");
+		writeFileSync(join(s.tower, "a"), "");
+		commit(s.tower, "subject \u001b]0;title\u0007");
+		const state = [{ id: "edge\u001b[2J\u009b", gone: null }];
+		const { text: out } = plan(s.instance, wrangler({ view: tagged(s.config, s.code), state }), undefined, s.tower);
+		expect(out).not.toMatch(raw);
+		expect(out).toContain('+\t"title": "Demo"\ufffd,\n');
+		expect(out).toContain("subject \ufffd]0;title\ufffd");
+		expect(out).toContain("check edge\ufffd[2J\ufffd is removed");
+		const stderr = "\u001b]52;c;eA==\u0007 failed";
+		const failed = plan(s.instance, wrangler({ fail: { "deployments status": { stderr } } }), undefined, s.tower);
+		expect(failed.text).toContain("\ufffd]52;c;eA==\ufffd failed");
+		expect(failed.text).not.toMatch(raw);
+	});
+
+	it("replaces them in errors on the command line", () => {
+		const s = setup();
+		const cli = (...args: string[]) => spawnSync("node", [join(root, "tools/plan.ts"), ...args], { encoding: "utf8" });
+		const flag = cli(s.instance, "--\u001b[2Jx");
+		writeFileSync(join(s.instance, "tower.json"), "\u001b[2J");
+		const config = cli(s.instance, "--from", "HEAD");
+		for (const r of [flag, config]) {
+			expect(r.status).toBe(1);
+			expect(r.stderr).toContain("\ufffd[2J");
+			expect(r.stderr).not.toMatch(raw);
+		}
+	});
+});
+
 describe("plan, first deploy", () => {
 	const stderr = "✘ [ERROR] A request failed.\n\n  This Worker does not exist on your account. [code: 10007]";
 
@@ -446,6 +513,16 @@ describe("plan --from", () => {
 		expect(bare.text).toContain("No config diff:");
 		for (const r of [half, unknown, bare]) expect(r.text).not.toContain("No changes");
 		expect([half.ok, unknown.ok, bare.ok]).toEqual([true, false, false]);
+	});
+
+	it("fails on a name that is not one commit", () => {
+		const s = setup();
+		for (const from of ["^HEAD:HEAD", "HEAD:^HEAD"]) {
+			const r = plan(s.instance, offline, from, s.tower);
+			expect(r.text).toContain("^HEAD: no such commit in the clone");
+			expect(r.text).not.toContain("No changes");
+			expect(r.ok).toBe(false);
+		}
 	});
 
 	it("runs from the command line with no credential and an empty home", () => {

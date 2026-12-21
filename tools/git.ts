@@ -19,7 +19,13 @@ export type Checkout = { commit: string; dirty: boolean } | { error: string };
 export function checkout(dir: string, files?: string[]): Checkout {
 	const head = git(dir, "rev-parse", "--verify", "HEAD");
 	if (!head.ok) return { error: head.error };
-	const status = git(dir, "status", "--porcelain", ...(files ? ["--ignored", "--", ...files] : []));
+	const status = git(
+		dir,
+		"status",
+		"--porcelain",
+		"--untracked-files=all",
+		...(files ? ["--ignored", "--", ...files] : []),
+	);
 	if (!status.ok) return { error: status.error };
 	return { commit: head.out.trim(), dirty: status.out !== "" };
 }
