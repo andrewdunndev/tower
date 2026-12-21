@@ -423,7 +423,7 @@ async function send(env: RunEnv, config: Instance, until: number, now: () => num
 				.run();
 			continue;
 		}
-		const composed = compose(config, rows, report, down);
+		const composed = compose(config, rows, report, down, addr(rows[0]));
 		if (!composed) continue;
 		if (now() + SEND_TIMEOUT_MS + DB_MARGIN_MS > until) return;
 		const rowids = JSON.stringify(rows.map((r) => r.rowid));

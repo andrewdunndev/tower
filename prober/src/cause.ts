@@ -58,6 +58,12 @@ export function shared(down: Down[]): Group[] {
 	return groups.filter((g) => g.checks.length > 1).sort((a, b) => b.checks.length - a.checks.length);
 }
 
+// Whether a check's mail goes to this address. A mail names no check that is routed only elsewhere.
+export function routed(config: Instance, id: string, address: string): boolean {
+	const to = config.checks.find((c) => c.id === id)?.to ?? [config.alert.to];
+	return to.some((a) => a.toLowerCase() === address.toLowerCase());
+}
+
 export async function downSet(db: D1Database, config: Instance): Promise<Down[]> {
 	const { results } = await db
 		.prepare(`SELECT "check" AS id, reason, since FROM state WHERE avail = 0`)

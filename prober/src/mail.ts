@@ -1,6 +1,6 @@
 import { EmailMessage } from "cloudflare:email";
 import type { Check, Instance } from "../../tools/schema.ts";
-import { type Down, type Group, hint, label, near, shared } from "./cause.ts";
+import { type Down, type Group, hint, label, near, routed, shared } from "./cause.ts";
 import { DAY_MS, MINUTE_MS } from "./limits.ts";
 
 export interface Pending {
@@ -42,17 +42,22 @@ function target(c: Check): string {
 	}
 }
 
+const others = (n: number) => (n === 1 ? "1 other check is" : `${n} other checks are`);
+
 interface Around {
 	group?: Group;
 	text: string;
 }
 
 // What else is down as this DOWN mail goes out: the likely shared cause, if any, and how many checks are up.
-function around(config: Instance, items: [Check, Pending][], down: Down[]): Around {
+// Checks routed only to another address are counted, never named.
+function around(config: Instance, items: [Check, Pending][], down: Down[], to: string): Around {
 	const mailed = new Map(items.map(([c, p]) => [c.id, p]));
 	// The mail quotes the reason at detection, so its checks are grouped by that one.
 	const set = down.map((d) => ({ ...d, reason: mailed.get(d.id)?.reason ?? d.reason }));
-	const groups = shared(set);
+	const mine = (d: Down) => mailed.has(d.id) || routed(config, d.id, to);
+	// A cause none of whose checks may be named would tell this address why they are down.
+	const groups = shared(set).filter((g) => g.checks.some(mine));
 	const group =
 		groups.find((g) => g.checks.some((d) => mailed.has(d.id))) ??
 		groups.find((g) => g.checks.some((d) => items.some(([, p]) => near(d.since, p.at))));
@@ -60,6 +65,8 @@ function around(config: Instance, items: [Check, Pending][], down: Down[]): Arou
 	const also = set.filter((d) => !named.has(d.id));
 	const up = config.checks.length - named.size - also.length;
 	const names = (ds: Down[]) => ds.map((d) => clip(line(d.name))).join(", ");
+	const seen = also.filter(mine);
+	const unseen = also.length - seen.length;
 	if (named.size === 1 && also.length === 0) {
 		if (up === 0) return { text: "" };
 		const rest = up === 1 ? "the other is up" : `the other ${up} are up`;
@@ -67,15 +74,19 @@ function around(config: Instance, items: [Check, Pending][], down: Down[]): Arou
 		return { text: `Only this check is down; ${rest}${look}.` };
 	}
 	const rest = [
-		...(also.length ? [`Also down: ${names(also)}.`] : []),
+		...(seen.length ? [`Also down: ${names(seen)}.`] : []),
+		...(unseen ? [`${others(unseen)} down too.`] : []),
 		up === 0 ? "Every check is down." : up === 1 ? "The other check is up." : `The other ${up} checks are up.`,
 	].join(" ");
 	if (!group) return { text: rest };
 	const same = group.checks.length === mailed.size && group.checks.every((d) => mailed.has(d.id));
 	const since = new Date(group.since).toISOString();
+	const shown = group.checks.filter(mine);
+	const more = group.checks.length - shown.length;
+	const list = `${names(shown)}${more ? ` and ${more} other${more > 1 ? "s" : ""}` : ""}`;
 	return {
 		group,
-		text: `Likely one cause: ${group.checks.length} checks, ${group.label}, down together since ${since}${same ? "" : `: ${names(group.checks)}`}.\nLook at what they share (${group.look}), not at each app. ${rest}`,
+		text: `Likely one cause: ${group.checks.length} checks, ${group.label}, down together since ${since}${same ? "" : `: ${list}`}.\nLook at what they share (${group.look}), not at each app. ${rest}`,
 	};
 }
 
@@ -95,9 +106,9 @@ export function message(check: Check, p: Pending, { group, text }: Around = { te
 	];
 }
 
-function transitions(config: Instance, items: [Check, Pending][], down: Down[] | null): [string, string] {
+function transitions(config: Instance, items: [Check, Pending][], down: Down[] | null, to: string): [string, string] {
 	const up = items[0][1].kind === "up";
-	const { group, text } = up || !down ? { text: "" } : around(config, items, down);
+	const { group, text } = up || !down ? { text: "" } : around(config, items, down, to);
 	if (items.length === 1) return message(...items[0], { group, text });
 	const names = items.map(([c]) => clip(line(c.name)));
 	const lines = items.map(([check, p]) => {
@@ -215,6 +226,8 @@ export interface Attention {
 	lines: string[];
 	// The down checks, in the order of their DOWN lines, which come first in `lines`.
 	down: Down[];
+	// Indexes of the lines about a check routed only to another address: counted, not named.
+	elsewhere: number[];
 	items: Item[];
 	need: number;
 	up: number;
@@ -229,6 +242,7 @@ export interface Attention {
 export const NONE: Attention = {
 	lines: [],
 	down: [],
+	elsewhere: [],
 	items: [],
 	need: 0,
 	up: 0,
@@ -328,19 +342,28 @@ function body(config: Instance, p: Pending, a: Attention): string[] {
 		const standing = open.filter((i) => !fresh(`I:${i.ref ?? i.title}`));
 		const groups = shared(a.down);
 		const cause = (d: Down) => {
-			const others = (groups.find((g) => g.checks.includes(d))?.checks.length ?? 1) - 1;
+			const more = (groups.find((g) => g.checks.includes(d))?.checks.length ?? 1) - 1;
 			// Only the kind of a long reason: 'connect failed', not the runtime's message.
 			const reason = d.reason?.split(":")[0] ?? "down";
-			const name = label(d.reason, others > 0) ?? reason;
-			return `${name === reason ? reason : `${name} (${reason})`} since ${c.at(d.since)}${others ? `, with ${others} other${others > 1 ? "s" : ""}` : ""}`;
+			const name = label(d.reason, more > 0) ?? reason;
+			return `${name === reason ? reason : `${name} (${reason})`} since ${c.at(d.since)}${more ? `, with ${more} other${more > 1 ? "s" : ""}` : ""}`;
 		};
-		const lines = a.lines.map((text, i) => ({ text: line(text), cause: a.down[i] && cause(a.down[i]) }));
+		const lines = a.lines.map((text, i) => ({
+			text: line(text),
+			cause: a.down[i] && cause(a.down[i]),
+			elsewhere: a.elsewhere.includes(i),
+		}));
 		const brought = lines.filter((l) => fresh(`L:${l.text}`));
 		const old = lines.filter((l) => !fresh(`L:${l.text}`));
 		const labeled = (brought.length > 0 || added.length > 0) && (old.length > 0 || standing.length > 0);
 		const age = (i: Item) => `day ${Math.floor((p.at - i.first) / DAY_MS) + 1}`;
 		const emit = (ls: typeof lines, items: Item[], aged: boolean) => {
-			for (const l of ls) out.push(...bullet(clip(l.text, 300), l.cause));
+			for (const l of ls) if (!l.elsewhere) out.push(...bullet(clip(l.text, 300), l.cause));
+			const unseen = ls.filter((l) => l.elsewhere);
+			const fell = unseen.filter((l) => l.cause).length;
+			const stuck = unseen.length - fell;
+			if (fell) out.push(`- ${others(fell)} down`);
+			if (stuck) out.push(`- SELF-CHECK: results for ${stuck} other check${stuck > 1 ? "s" : ""}`);
 			for (const i of items.slice(0, ITEM_LINES))
 				out.push(
 					...bullet(
@@ -429,6 +452,7 @@ export function compose(
 	rows: (Pending & { check: string })[],
 	report = NONE,
 	down: Down[] | null = null,
+	to = config.alert.to,
 ): [string, string] | null {
 	const latest = rows[rows.length - 1];
 	const check = config.checks.find((c) => c.id === latest.check);
@@ -441,6 +465,7 @@ export function compose(
 				return c ? [[c, r] as [Check, Pending]] : [];
 			}),
 			down,
+			to,
 		);
 	}
 	const relay = config.relays.find((r) => r.id === latest.check);

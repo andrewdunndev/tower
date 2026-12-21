@@ -268,13 +268,12 @@ describe("checks that fell apart", () => {
 		expect(text).toContain("The other check is up.\n");
 	});
 
-	it("reads the down set once for two addresses in one drain, and tells each the whole outage", async () => {
+	it("reads the down set once for two addresses in one drain", async () => {
 		const routed = makeConfig([quick("a"), { ...quick("b"), to: "b@example.com" }, quick("c")]);
 		const { box, reads, run } = harness();
 		await run(routed, 0);
 		await run(routed, 1, { a: 521, b: 521 });
 		expect(box.to).toEqual(["oncall@example.com", "b@example.com"]);
-		for (const text of box.bodies) expect(text).toContain(": a.example.com, b.example.com.\r\n");
 		expect(reads.n).toBe(1);
 	});
 
@@ -295,6 +294,63 @@ describe("checks that fell apart", () => {
 	it("measures the window from the first check, so a chain does not stretch it", () => {
 		const fell = [0, 8, 16].map((m) => ({ id: `${m}`, name: `${m}`, reason: "HTTP 521", since: m * MINUTE }));
 		expect(shared(fell).map((g) => g.checks.map((d) => d.id))).toEqual([["0", "8"]]);
+	});
+});
+
+describe("checks routed to different addresses", () => {
+	const quick = (id: string, extra: object = {}) => site(id, { down_after: 1, ...extra });
+	const vault = quick("vault", { name: "Vault", public: false, to: "b@example.com" });
+	const checks = [quick("a"), vault, quick("c"), quick("d")];
+	const none = /vault/i;
+
+	it("counts a private check in a shared cause without naming it to the other address", async () => {
+		const { box, run, mails } = harness();
+		const config = makeConfig(checks);
+		await run(config, 0);
+		await run(config, 1, { a: 521, c: 521, vault: 521 });
+		const at = iso(T0 + MINUTE);
+		expect(box.to).toEqual(["oncall@example.com", "b@example.com"]);
+		const [[subject, text], [other, hers]] = mails();
+		expect(subject).toBe("DOWN: 2 checks, origin refused: a.example.com, c.example.com");
+		expect(text.split("\n\n")[0]).toBe(
+			`Likely one cause: 3 checks, origin refused, down together since ${at}: a.example.com, c.example.com and 1 other.\nLook at what they share (host, proxy or firewall), not at each app. The other check is up.`,
+		);
+		expect(`${subject}${text}`).not.toMatch(none);
+		expect(other).toBe("DOWN: Vault, origin refused");
+		expect(hers).toContain(`since ${at}: Vault and 2 others.\n`);
+		expect(`${other}${hers}`).not.toMatch(/[acd]\.example\.com/);
+	});
+
+	it("counts it beside an unrelated failure, and keeps its reason out", async () => {
+		const { run, mails } = harness();
+		const config = makeConfig([...checks, quick("e", { to: "b@example.com" })]);
+		await run(config, 0);
+		await run(config, 1, { vault: 521, e: 521 });
+		await run(config, 2, { vault: 521, e: 521, a: 500 });
+		const [subject, text] = mails()[1];
+		expect(subject).toBe("DOWN: a.example.com");
+		expect(text).toContain("Last failure: HTTP 500.\n2 other checks are down too. The other 2 checks are up.\n");
+		expect(`${subject}${text}`).not.toMatch(/vault|e\.example\.com \(|521|refused/i);
+	});
+
+	it("counts it in the digest, which still sends only when the down checks change", async () => {
+		const { box, run, mails } = harness();
+		const config = makeConfig(checks, { digest: "12:02" });
+		await run(config, 0);
+		await run(config, 1, { a: 521, vault: 521 });
+		await env.DB.prepare(`INSERT INTO meta (key, value) VALUES ('self:stuck:vault', ?1)`).bind(String(T0)).run();
+		await env.DB.prepare(`UPDATE state SET slot = 9e15, last_conclusive = 0 WHERE "check" = 'vault'`).run();
+		await run(config, 2, { a: 521 });
+		const [subject, text] = mails()[2];
+		expect(subject).toBe("DIGEST: Example 2026-10-08: 3 need attention");
+		expect(text).toContain(
+			"NEEDS ATTENTION\n- DOWN: a.example.com\n  origin refused (HTTP 521) since Thu 12:01, with 1 other\n- 1 other check is down\n- SELF-CHECK: results for 1 other check\n\n",
+		);
+		expect(text).not.toMatch(none);
+		const [{ value }] = await all<{ value: string }>("SELECT value FROM meta WHERE key = 'digest_seen'");
+		expect(JSON.parse(value)).toContain("L:DOWN: Vault");
+		await run(config, 2 + DAY / MINUTE, { a: 521 });
+		expect(box.sends).toBe(3);
 	});
 });
 

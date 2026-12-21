@@ -1,5 +1,5 @@
 import type { Instance } from "../../tools/schema.ts";
-import { type Down, downSet } from "./cause.ts";
+import { type Down, downSet, routed } from "./cause.ts";
 import { d1Latch, type Latch, memoryLatch, REPEAT_HOURS, selfAlert } from "./latch.ts";
 import { allowance, MAX_KEYS, MINUTE_MS } from "./limits.ts";
 import { type Attention, type Item, untail } from "./mail.ts";
@@ -195,18 +195,26 @@ export async function attention(db: D1Database, config: Instance, known?: Down[]
 	const items = [...kept.values()];
 	const standing = items.filter((i) => i.open).length;
 	const before = down.map((d) => `DOWN: ${d.name}`);
-	const after = flags.results.flatMap((r) => {
+	// The digest goes to alert.to.
+	const away = (id: string) => !routed(config, id, config.alert.to);
+	const elsewhere = down.flatMap((d, i) => (away(d.id) ? [i] : []));
+	const after: string[] = [];
+	for (const r of flags.results) {
 		const key = String(r.key);
 		const relay = key.startsWith("full:") ? names.get(key.slice(5)) : undefined;
 		const what = relay ? `relay ${relay} is full` : selfName(config, key, false);
-		return what ? [`SELF-CHECK: ${what}`] : [];
-	});
+		if (!what) continue;
+		if (key.startsWith(STUCK_PREFIX) && away(key.slice(STUCK_PREFIX.length)))
+			elsewhere.push(before.length + after.length);
+		after.push(`SELF-CHECK: ${what}`);
+	}
 	const { unsent, dead } = mail.results[0] as { unsent: number; dead: number };
 	if (unsent > 0) after.push(`MAIL: ${unsent} unsent`);
 	if (dead > 0) after.push(`MAIL: ${dead} dead`);
 	return {
 		lines: [...before, ...after],
 		down,
+		elsewhere,
 		items,
 		need: before.length + after.length + standing,
 		up: config.checks.length - down.length,
