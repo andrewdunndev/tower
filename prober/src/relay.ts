@@ -149,6 +149,14 @@ export async function incident(env: RunEnv, config: Instance, token: string, tex
 			const row = await db.prepare(`SELECT ${full} AS full`).bind(id, key).first<{ full: number }>();
 			if (row?.full === 0) return new Response(null, { status: 503 });
 		}
+	} else if (!relay.recovery) {
+		// No resolved mail: a firing still unsent is moot, so drop it rather than mail it late.
+		const [seen] = await db.batch<{ had: number }>([
+			db.prepare(`SELECT 1 AS had FROM relay_keys WHERE relay = ?1 AND "key" = ?2`).bind(id, key),
+			db.prepare(`DELETE FROM outbox WHERE "check" = ?1 AND "key" = ?2 AND kind = 'firing'`).bind(id, key),
+			db.prepare(`DELETE FROM relay_keys WHERE relay = ?1 AND "key" = ?2`).bind(id, key),
+		]);
+		return reply(202, { result: seen.results.length > 0 ? "transition" : "duplicate" });
 	} else {
 		const [, counted] = await db.batch<{ n: number }>([
 			db

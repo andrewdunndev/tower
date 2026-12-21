@@ -900,3 +900,58 @@ describe("upgrade from 0.9.0", () => {
 		]);
 	});
 });
+
+describe("recovery mail", () => {
+	const quiet = { ...web, down_after: 1, up_after: 1, recovery: false };
+	const unsent = () => all("SELECT kind FROM outbox");
+
+	it("mails DOWN but not UP for a check with recovery off, and mails the next DOWN", async () => {
+		const { runEnv, box } = mailbox();
+		const config = makeConfig([quiet]);
+		await tick(runEnv, config, T0, T0, respond(500));
+		await tick(runEnv, config, T0 + MINUTE, T0 + MINUTE, respond(200));
+		await tick(runEnv, config, T0 + 2 * MINUTE, T0 + 2 * MINUTE, respond(500));
+		expect(box.subjects).toEqual(["DOWN: Web", "DOWN: Web"]);
+		expect(await unsent()).toEqual([]);
+	});
+
+	it("still mails UP for a check with recovery on", async () => {
+		const { runEnv, box } = mailbox();
+		const config = makeConfig([{ ...quiet, recovery: true }]);
+		await tick(runEnv, config, T0, T0, respond(500));
+		await tick(runEnv, config, T0 + MINUTE, T0 + MINUTE, respond(200));
+		expect(box.subjects).toEqual(["DOWN: Web", "UP: Web"]);
+	});
+
+	it("drops a DOWN still unsent when the check recovers, rather than mail it late", async () => {
+		const { runEnv, box } = mailbox();
+		const config = makeConfig([quiet]);
+		box.failing = true;
+		await tick(runEnv, config, T0, T0, respond(500));
+		expect(await unsent()).toEqual([{ kind: "down" }]);
+		box.failing = false;
+		box.subjects.length = 0;
+		await tick(runEnv, config, T0 + MINUTE, T0 + MINUTE, respond(200));
+		expect(await unsent()).toEqual([]);
+		expect(box.subjects).toEqual([]);
+	});
+});
+
+describe("outage hold", () => {
+	it("mails DOWN only after 5 failing minutes with down_after 5 at a 1 minute interval", async () => {
+		const { runEnv, box } = mailbox();
+		const config = makeConfig([{ ...web, down_after: 5 }]);
+		for (let m = 0; m < 4; m++) await tick(runEnv, config, T0 + m * MINUTE, T0 + m * MINUTE, respond(500));
+		expect(box.subjects).toEqual([]);
+		await tick(runEnv, config, T0 + 4 * MINUTE, T0 + 4 * MINUTE, respond(500));
+		expect(box.subjects).toEqual(["DOWN: Web"]);
+	});
+
+	it("mails nothing for an outage shorter than the hold", async () => {
+		const { runEnv, box } = mailbox();
+		const config = makeConfig([{ ...web, down_after: 5 }]);
+		for (let m = 0; m < 4; m++) await tick(runEnv, config, T0 + m * MINUTE, T0 + m * MINUTE, respond(500));
+		await tick(runEnv, config, T0 + 4 * MINUTE, T0 + 4 * MINUTE, respond(200));
+		expect(box.sends).toBe(0);
+	});
+});

@@ -74,7 +74,22 @@ describe("digest", () => {
 			.bind(String(at(7, 40, 1)))
 			.run();
 		await tick(runEnv, config, at(9, 0, 1), at(9, 0, 1), respond(200));
-		expect(box.subjects.filter((s) => s.startsWith("DIGEST"))).toHaveLength(2);
+		expect(box.subjects.filter((s) => s.startsWith("DIGEST"))).toHaveLength(1);
+	});
+
+	it("mails again only when what needs attention changed, and leaves no row to retry", async () => {
+		const { runEnv, box } = mailbox();
+		const down = { ...config, checks: [{ ...config.checks[0], down_after: 1, up_after: 1 }] } as typeof config;
+		const digests = () => box.subjects.filter((s) => s.startsWith("DIGEST"));
+		await steadyTick(runEnv, down, at(7, 30), respond(500));
+		expect(digests()).toEqual(["DIGEST: Example 2026-10-08: 1 need attention"]);
+		const stored = await all<{ value: string }>("SELECT value FROM meta WHERE key = 'digest_seen'");
+		expect(JSON.parse(stored[0].value)).toEqual(["L:DOWN: Web"]);
+		await steadyTick(runEnv, down, at(7, 30, 1), respond(500));
+		expect(digests()).toHaveLength(1);
+		expect(await all("SELECT 1 FROM outbox WHERE kind = 'digest'")).toEqual([]);
+		await steadyTick(runEnv, down, at(7, 30, 2), respond(200));
+		expect(digests().at(-1)).toBe("DIGEST: Example 2026-10-10: all up");
 	});
 
 	it("mails a summary line, never a blank body, on an all-up day", async () => {
@@ -602,8 +617,8 @@ describe("stalled prober with a digest", () => {
 		expect(box.subjects.filter((s) => !s.startsWith("DIGEST"))).toEqual(
 			Array(box.subjects.length - digests.length).fill("SELF-CHECK FAILING: probing stalled"),
 		);
-		expect(digests).toHaveLength(2);
-		expect(box.bodies.filter((b) => b.includes("SELF-CHECK: probing stalled"))).toHaveLength(2);
+		expect(digests).toHaveLength(1);
+		expect(box.bodies.filter((b) => b.includes("SELF-CHECK: probing stalled"))).toHaveLength(1);
 		expect((await attention(env.DB, quiet)).lines).toEqual(["SELF-CHECK: probing stalled"]);
 	});
 });

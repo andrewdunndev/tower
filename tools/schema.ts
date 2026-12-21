@@ -71,6 +71,7 @@ const common = {
 	name: z.string().min(1, "required."),
 	public: z.boolean().default(true),
 	to,
+	recovery: z.boolean().default(true),
 };
 
 const limits = {
@@ -170,6 +171,7 @@ const relay = z.strictObject({
 	token_sha256: tokenHashes,
 	grace: duration.refine((ms) => ms <= WEEK_MS, "use at most 7 days.").default(900_000),
 	to,
+	recovery: z.boolean().default(true),
 	digest_only: z.boolean().default(false),
 	maintenance: z.boolean().default(false),
 });

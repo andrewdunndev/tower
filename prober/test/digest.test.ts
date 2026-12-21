@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
-import { type Attention, compose, type Item, NONE } from "../src/mail.ts";
+import { type Attention, compose, digestState, type Item, NONE } from "../src/mail.ts";
 import { attention } from "../src/self.ts";
 import { all, makeConfig, reset } from "./util.ts";
 
@@ -166,7 +166,7 @@ describe("digest identity", () => {
 	it("lists an open key whose tally was already sent, once, with its open time", async () => {
 		await open("telemetry", "k1", "disk full");
 		const a = await attention(env.DB, config);
-		expect(a.items).toEqual([{ title: "disk full", n: 0, first: 1000, last: 1000, open: true }]);
+		expect(a.items).toEqual([{ title: "disk full", n: 0, first: 1000, last: 1000, open: true, ref: "telemetry\0k1" }]);
 		expect(a.need).toBe(1);
 	});
 
@@ -198,5 +198,58 @@ describe("timezone", () => {
 		expect(() => makeConfig(undefined, { timezone: "Mars/Olympus" })).toThrow();
 		expect(makeConfig(undefined, { timezone: "America/Detroit" }).timezone).toBe("America/Detroit");
 		expect(makeConfig().timezone).toBe("UTC");
+	});
+});
+
+describe("digest on change", () => {
+	const seenOf = (a: Attention) => JSON.parse(digestState(a).seen) as string[];
+	const open = (title: string, first: number, ref = title) => ({ ...item(title, first, first, 0, true), ref });
+
+	it("sends the first digest, then not again while the same things need attention", () => {
+		const a = report([open("Backup failed", z(26, 2, 0))], { lines: ["DOWN: Web"] });
+		expect(digestState(a).send).toBe(true);
+		const again = { ...a, seen: seenOf(a), sent: 99 };
+		expect(digestState(again).send).toBe(false);
+	});
+
+	it("sends when something new opens, when a key closes and when a line clears", () => {
+		const base = report([open("Backup failed", z(26, 2, 0))], { lines: ["DOWN: Web"] });
+		const seen = seenOf(base);
+		const opened = report([open("Backup failed", z(26, 2, 0)), open("Disk full", z(28, 1, 0))], {
+			lines: ["DOWN: Web"],
+			seen,
+		});
+		expect(digestState(opened).send).toBe(true);
+		const closed = report([open("Backup failed", z(26, 2, 0)), item("Gone", z(27, 1, 0), z(27, 2, 0), 1, false)], {
+			lines: ["DOWN: Web"],
+			seen,
+		});
+		expect(digestState(closed).send).toBe(true);
+		const cleared = report([open("Backup failed", z(26, 2, 0))], { seen });
+		expect(digestState(cleared).send).toBe(true);
+	});
+
+	it("tells an open key by its ref, so a changed title is not new", () => {
+		const a = report([open("12 failed deliveries", z(26, 2, 0), "relay\0k1")]);
+		const b = report([open("14 failed deliveries", z(26, 2, 0), "relay\0k1")], { seen: seenOf(a) });
+		expect(digestState(b).send).toBe(false);
+	});
+
+	it("lists new items first, then standing items each with its age in days", () => {
+		const stale = open("Archive backup failed", z(26, 2, 0), "r\0old");
+		const fresh = open("Disk full", z(28, 8, 0), "r\0new");
+		const a = report([stale, fresh], { seen: ["I:r\0old"] });
+		const [, text] = render(detroit, a);
+		expect(text).toContain("NEEDS ATTENTION\nNEW\n- Disk full\n");
+		expect(text.indexOf("Disk full")).toBeLessThan(text.indexOf("STANDING"));
+		expect(text).toMatch(/STANDING\n- Archive backup failed\n {2}open since .*, day 3\n/);
+		expect(text).not.toMatch(/Disk full\n.*day \d/);
+	});
+
+	it("adds no labels when everything is new or everything is standing", () => {
+		const only = report([open("Disk full", z(28, 8, 0), "r\0new")]);
+		expect(render(detroit, only)[1]).not.toMatch(/NEW|STANDING/);
+		const standing = { ...only, seen: ["I:r\0new"] };
+		expect(render(detroit, standing)[1]).not.toMatch(/NEW|STANDING/);
 	});
 });

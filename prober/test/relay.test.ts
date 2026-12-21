@@ -495,7 +495,7 @@ describe("digest_only relay", () => {
 		expect(digest).toContain("- Disk full\n  2x, Thu 09:00-09:30\n");
 		expect(await all("SELECT * FROM relay_fired")).toEqual([]);
 		await tick(runEnv, quiet, at(12, 0, 1), respond(200));
-		expect(digests(box)[1]).not.toContain("Disk full");
+		expect(box.subjects).toHaveLength(1);
 	});
 
 	it("reads open for a key still firing at the digest, and counts it as needing attention", async () => {
@@ -553,16 +553,15 @@ describe("digest_only relay", () => {
 		expect(digests(box)[0]).not.toContain("Group:");
 	});
 
-	it("keeps listing a key that stays open after its tally was sent, and reports it gone once closed", async () => {
+	it("mails a key that stays open once, not again until it changes, and reports it gone once closed", async () => {
 		const { runEnv, box } = mailbox();
 		await lasting(runEnv, {}, at(9, 0));
 		await tick(runEnv, patient, at(12, 0), respond(200));
 		await tick(runEnv, patient, at(12, 0, 1), respond(200));
-		expect(digests(box)[1]).toContain("- Disk full\n  open since Thu 09:00\n");
-		expect(box.subjects[1]).toBe("DIGEST: Example 2026-10-09: 1 need attention");
+		expect(box.subjects).toEqual(["DIGEST: Example 2026-10-08: 1 need attention"]);
 		await lasting(runEnv, { status: "resolved" }, at(13, 0, 1));
 		await tick(runEnv, patient, at(12, 0, 2), respond(200));
-		expect(box.subjects[2]).toBe("DIGEST: Example 2026-10-10: all up");
+		expect(box.subjects[1]).toBe("DIGEST: Example 2026-10-10: all up");
 	});
 
 	it("counts closed keys on the summary line", async () => {
@@ -687,5 +686,37 @@ describe("maintenance relay", () => {
 		await incident(runEnv, withDigest, TOKEN, payload({}), T0);
 		expect((await attention(env.DB, withDigest)).lines).toEqual([]);
 		expect(await all("SELECT * FROM relay_fired")).toEqual([]);
+	});
+});
+
+describe("relay with recovery off", () => {
+	const quiet = makeConfig([web], {
+		relays: [{ id: "alerts", name: "Alerts", token_sha256: hash, recovery: false }],
+	});
+	const post = (runEnv: ReturnType<typeof mailbox>["runEnv"], body: object, at = T0) =>
+		incident(runEnv, quiet, TOKEN, payload(body), at);
+
+	it("mails the firing, not the resolved, and mails the next firing", async () => {
+		const { runEnv, box } = mailbox();
+		expect(await result(await post(runEnv, {}))).toBe("transition");
+		expect(await result(await post(runEnv, { status: "resolved" }, T0 + MINUTE))).toBe("transition");
+		expect(await result(await post(runEnv, { status: "resolved" }, T0 + 2 * MINUTE))).toBe("duplicate");
+		expect(await result(await post(runEnv, {}, T0 + 3 * MINUTE))).toBe("transition");
+		expect(box.subjects).toEqual(["Disk full", "Disk full"]);
+		expect(await keys()).toEqual([{ relay: "alerts", key: "k1", title: "Disk full" }]);
+		expect(await outbox()).toEqual([]);
+	});
+
+	it("drops a firing still unsent when the key resolves, rather than mail it late", async () => {
+		const { runEnv, box } = mailbox();
+		box.failing = true;
+		await post(runEnv, {});
+		expect(await outbox()).toEqual([{ check: "alerts", key: "k1", kind: "firing" }]);
+		box.failing = false;
+		box.sends = 0;
+		await post(runEnv, { status: "resolved" }, T0 + MINUTE);
+		expect(await outbox()).toEqual([]);
+		expect(await keys()).toEqual([]);
+		expect(box.sends).toBe(0);
 	});
 });

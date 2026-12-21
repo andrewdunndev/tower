@@ -62,13 +62,15 @@ Without it, tls checks report a configuration error and never alert.
 
 ## Alerts
 
-tower mails when checks go down and when they recover: one `DOWN` mail per run for every check that went down, one `UP` mail for every check that recovered, per address. A single check keeps its own subject, `DOWN: <name>`; several share one subject listing them, with a line per check. A failed send is retried with backoff, 1 minute doubling to 15.
+tower mails when checks go down and, unless `"recovery": false`, when they recover: one `DOWN` mail per run for every check that went down, one `UP` mail for every check that recovered, per address. A single check keeps its own subject, `DOWN: <name>`; several share one subject listing them, with a line per check. A failed send is retried with backoff, 1 minute doubling to 15.
 
 Mail goes to `alert.to` unless a check or relay names its own `to`: one address, or a list of up to 5. `to` replaces `alert.to`, so list `alert.to` as well to keep a copy. For a larger team, use a group address.
 
 ```json
 { "id": "api", "type": "http", "name": "API", "url": "https://api.example.com/health", "to": ["api@example.com", "oncall@example.com"] }
 ```
+
+`recovery` (default `true`) on a check or relay says whether its recovery mails: the `UP`, or the relay's resolved mail. Set `"recovery": false` for everything that is not worth a mail when it clears; the `DOWN` or firing mail still goes, a `DOWN` or firing still unsent when the check recovers is dropped instead of mailed late, and a later failure mails again. The digest still lists a relay key that fired and closed. To hold a check before it mails, use `down_after` (consecutive failures, default 3): with `every` of 1 minute, `"down_after": 5` mails after 5 failing minutes and nothing for a shorter blip.
 
 `to` routes `DOWN`, `UP`, the firing and resolved mails, `STOPPED REPORTING` and `ALERTS`. Each address gets its own mail, retried on its own, so one failing address never repeats a mail to the others. A mail is retried for 24 hours, then goes dead and shows in the digest and in `dead_outbox`. A rejected recipient or sender (`E_RECIPIENT_NOT_ALLOWED`, `E_SENDER_NOT_VERIFIED` and the other non-transient codes) goes dead after 3 tries. A `DOWN` whose check is still down is never dead. Unsent mail to an address you remove or correct moves to the current `to`, or to `alert.to` once `to` is gone, and skips an address that already has it. Mail already dead stays dead.
 
@@ -117,6 +119,7 @@ In HyperDX add a webhook with service `incident.io`, URL `https://<domain>/relay
 - Set `"maintenance": true` for work an agent picks up rather than mail a person reads. It records like `digest_only`, mails nothing, even when full, and never appears in the `DIGEST`. `GET https://<domain>/relay/kept` with the relay's bearer token answers `200` with `[{"key","title","description","since","seen"}]`, the keys firing now ordered by `since`, and `404` for a bad token or a relay that is not `maintenance`. A key that resolves or stops reporting leaves the list, and no history is kept. A relay is `digest_only` or `maintenance`, not both.
 - A key left open for `grace` without another firing closes with one `STOPPED REPORTING` mail, which also covers a lost resolved. A later firing of the key mails again. Set `grace` above the sender's re-notify gap, at most 7 days.
 - At most 5 transitions per relay per minute mail at once; the rest wait for the next run and, when more than one is waiting, arrive as one `ALERTS: <relay>: <n> changed` mail per address with a bullet per key, grouped under `FIRING`, `RESOLVED` and `STOPPED REPORTING`. 100 open keys can therefore send up to 100 changes in a burst. A rejected key makes a digest flag (see Self-checks).
+- Set `"recovery": false` on a relay to mail its firing and never its resolve. A firing still unsent when its key resolves is dropped.
 - There are no silences on relays.
 - `/relay/*` needs no rate limiting rule, because a bad token is refused before any write. Keep it out of any rule shared with `/beat/*`: a sender's burst would answer `429` to the beats, and senders do not retry `4xx`.
 - Titles and descriptions reach the alert mail, keys reach `STOPPED REPORTING`, and a maintenance relay's `/relay/kept`, never the page or `/api/status`.
@@ -134,7 +137,7 @@ Three more appear in the `DIGEST` only:
 - `results for <check>`: any check, public or not, with no conclusive result for three of its intervals plus a minute. A probe that stays inconclusive or misconfigured, such as a tls check with an unset token, counts as no result. A probe that has not answered shortly before the next run of the shortest interval, or never started, counts as no result for that run. A check added later gets the same from when it was added.
 - A relay at its limit of open keys, which refused a new one.
 
-`DIGEST` once a day at `digest` (`HH:MM` UTC, default `12:00`). The body is plain text, every line under 64 characters, and shows times in `timezone` (an IANA name such as `"America/Detroit"`, default `"UTC"`; the digest time itself stays UTC), stated once as `Times EST.`. It reads, in order: a header with the day and the count; `NEEDS ATTENTION` (down checks, open relay keys, unsent or dead mail and failing self-checks, each key once with the time it opened and, when it fired more than once, `fired <n>x`); `RESOLVED SINCE LAST DIGEST` (`digest_only` keys that fired and closed, with their count and first and last time, and the closed `<service> logged <n> warnings` keys folded into one `Warnings logged:` line); and a summary. The body always ends with the summary, `<up>/<total> checks up - <n> relay keys fired and closed` and `Mail: <sent> sent, <dead> dead`. A normal day is the subject `all up` and the summary, preceded by the resolved keys. A key is counted once, by relay and `deduplication_key`; `X failed` and `X failed for 2 hours` (any number of minutes, hours or days), both open or both closed, are listed and counted once. A percent in a title shows as a whole number. A day missed to an outage is not backfilled.
+`DIGEST` once a day at `digest` (`HH:MM` UTC, default `12:00`). The body is plain text, every line under 64 characters, and shows times in `timezone` (an IANA name such as `"America/Detroit"`, default `"UTC"`; the digest time itself stays UTC), stated once as `Times EST.`. It reads, in order: a header with the day and the count; `NEEDS ATTENTION` (down checks, open relay keys, unsent or dead mail and failing self-checks, each key once with the time it opened and, when it fired more than once, `fired <n>x`); `RESOLVED SINCE LAST DIGEST` (`digest_only` keys that fired and closed, with their count and first and last time, and the closed `<service> logged <n> warnings` keys folded into one `Warnings logged:` line); and a summary. The body always ends with the summary, `<up>/<total> checks up - <n> relay keys fired and closed` and `Mail: <sent> sent, <dead> dead`. A normal day is the subject `all up` and the summary, preceded by the resolved keys. A key is counted once, by relay and `deduplication_key`; `X failed` and `X failed for 2 hours` (any number of minutes, hours or days), both open or both closed, are listed and counted once. A percent in a title shows as a whole number. A day missed to an outage is not backfilled. The digest mails only when it differs from the last one sent: when a key closed since then, or when the set of down checks, self-check lines and open keys changed. Under `NEEDS ATTENTION`, what is new since the last digest is listed first under `NEW`, then what was already listed under `STANDING`, each with `day <n>` counting from when it opened (the labels show only when both kinds are present). A day with nothing changed sends nothing.
 
 ## Backup
 
@@ -148,7 +151,7 @@ Latency (p50, p95 and the 24-hour chart) is not in D1 and not in an export. It l
 
 ## External monitoring
 
-tower reports a stalled prober and failing database writes itself, so polling is optional. If both core Workers are dead, an account or platform failure, they cannot mail: treat a missing digest as the alarm, or poll from outside. The optional [outside watcher](#outside-watcher) polls and mails.
+tower reports a stalled prober and failing database writes itself, so polling is optional. If both core Workers are dead, an account or platform failure, they cannot mail: poll from outside; a day without a digest only means nothing changed. The optional [outside watcher](#outside-watcher) polls and mails.
 
 `GET https://<domain>/healthz` answers `200` with body `ok` only when the prober's last run is within `max(5 min, 3 x shortest interval + 1 min)` (ignored for 15 minutes after a deploy) and no outbox row is dead. Otherwise it answers `503` with `stale`, `dead` or `unavailable`. It sends `Cache-Control: no-store`, never redirects and carries no data. Each request reads D1, so give it its own per-IP WAF rate limiting rule that blocks, never challenges, scoped to `/healthz` alone: not shared with `/beat/*` or any global count. A dead row keeps it `503` for the 24 hours dead rows are kept.
 
@@ -176,7 +179,7 @@ A Cloudflare Health Check on it: GET, port 443, `expected_codes` 200, `expected_
 
 The mail names the reason, `<status> <body>`, `no answer within 10 s` or `network error`, and when the failure began. A mail that does not send is retried on the next minute.
 
-It catches a dark route, a stalled or dead prober, a dead mail row, `unavailable`, a dead page Worker, and a certificate or DNS fault on the route. A challenge or Access rule on `/healthz` reads as failing. It runs on Cloudflare, as does its mail, so a Cloudflare-wide outage silences it too; the missing digest remains the alarm for that.
+It catches a dark route, a stalled or dead prober, a dead mail row, `unavailable`, a dead page Worker, and a certificate or DNS fault on the route. A challenge or Access rule on `/healthz` reads as failing. It runs on Cloudflare, as does its mail, so a Cloudflare-wide outage silences it too; poll it from somewhere that is not Cloudflare for that.
 
 Turning `outside` off stops deploying the Worker but leaves the deployed one running. Remove it with `npx wrangler delete --name <name>-outside` and `npx wrangler d1 delete <name>-outside`.
 

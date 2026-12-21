@@ -3,9 +3,9 @@ import type { Check, Instance } from "../../tools/schema.ts";
 import { judgeBeat } from "./heartbeat.ts";
 import type { Sample } from "./latency.ts";
 import { CONCURRENCY, DAY_MS, DB_MARGIN_MS, MINUTE_MS, SKEW_MS } from "./limits.ts";
-import { compose, NONE, type Pending, SEND_TIMEOUT_MS, sendMail } from "./mail.ts";
+import { compose, digestState, NONE, type Pending, SEND_TIMEOUT_MS, sendMail } from "./mail.ts";
 import { type Outcome, probe } from "./probe.ts";
-import { attention, digestWrites, raiseStall, reportWriteFailure, selfWrites } from "./self.ts";
+import { attention, digestWrites, raiseStall, reportWriteFailure, SEEN_KEY, selfWrites } from "./self.ts";
 import { DAYS, interval, inWindow, STUCK_PREFIX } from "./status.ts";
 
 export type RunEnv = Pick<Env, "DB"> & {
@@ -228,7 +228,15 @@ export async function tick(
 				),
 			);
 		}
-		if (mail) {
+		if (mail && next.avail && !check.recovery) {
+			// No UP mail for this check: a DOWN still unsent is moot, so drop it rather than mail it late.
+			writes.push(
+				env.DB.prepare(`DELETE FROM outbox WHERE "check" = ?1 AND kind = 'down' AND ${current}`).bind(
+					check.id,
+					row.slot,
+				),
+			);
+		} else if (mail) {
 			writes.push(
 				env.DB.prepare(
 					`INSERT INTO outbox ("check", at, kind, since, reason, "to") SELECT ?1, ?3, ?4, ?5, ?6, value FROM json_each(?7) WHERE ${current}`,
@@ -395,7 +403,16 @@ async function send(env: RunEnv, config: Instance, until: number, now: () => num
 		if (rows.every((r) => r.next_at > now() + SKEW_MS)) continue;
 		const digest = rows[0].kind === "digest";
 		const cut = digest ? now() : 0;
-		const composed = compose(config, rows, digest ? await attention(env.DB, config) : NONE);
+		const report = digest ? await attention(env.DB, config) : NONE;
+		const { send: worth, seen } = digest ? digestState(report) : { send: true, seen: "" };
+		if (!worth) {
+			// Nothing new since the last digest: no mail, and no row left to retry.
+			await env.DB.prepare(`DELETE FROM outbox WHERE rowid IN (SELECT value FROM json_each(?1))`)
+				.bind(JSON.stringify(rows.map((r) => r.rowid)))
+				.run();
+			continue;
+		}
+		const composed = compose(config, rows, report);
 		if (!composed) continue;
 		if (now() + SEND_TIMEOUT_MS + DB_MARGIN_MS > until) return;
 		const rowids = JSON.stringify(rows.map((r) => r.rowid));
@@ -423,6 +440,7 @@ async function send(env: RunEnv, config: Instance, until: number, now: () => num
 				? [
 						env.DB.prepare(`DELETE FROM relay_fired WHERE last_at <= ?1`).bind(cut),
 						env.DB.prepare(`INSERT OR REPLACE INTO meta (key, value) VALUES ('sent', '0')`),
+						env.DB.prepare(`INSERT OR REPLACE INTO meta (key, value) VALUES ('${SEEN_KEY}', ?1)`).bind(seen),
 					]
 				: [
 						env.DB.prepare(
