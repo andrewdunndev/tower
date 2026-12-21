@@ -4,6 +4,9 @@ import { allowance, MAX_KEYS, MINUTE_MS } from "./limits.ts";
 import { type Attention, type Item, untail } from "./mail.ts";
 import { DEPLOY_GRACE_MS, interval, STUCK_PREFIX, selfName, staleWindow } from "./status.ts";
 
+// The meta row holding what the last sent digest listed as needing attention.
+export const SEEN_KEY = "digest_seen";
+
 const HEALTH_FLOOR_MS = 5 * MINUTE_MS;
 const TITLE_CLIP = 120;
 
@@ -142,7 +145,7 @@ function stuckWrites(db: D1Database, config: Instance, t: number): D1PreparedSta
 }
 
 export async function attention(db: D1Database, config: Instance): Promise<Attention> {
-	const [down, open, fired, mail, flags, sent] = await db.batch<Record<string, string | number>>([
+	const [down, open, fired, mail, flags, sent, seen] = await db.batch<Record<string, string | number>>([
 		db.prepare(`SELECT "check" AS id FROM state WHERE avail = 0`),
 		db.prepare(
 			`SELECT k.relay AS id, k."key" AS key, k.title, k.since FROM relay_keys k WHERE NOT EXISTS (SELECT 1 FROM relay_fired f WHERE f.relay = k.relay AND f."key" = k."key") ORDER BY k.relay, k.since`,
@@ -157,6 +160,7 @@ export async function attention(db: D1Database, config: Instance): Promise<Atten
 			`SELECT key FROM meta WHERE key LIKE 'self:%' OR key LIKE 'full:%' OR key IN ('stall', 'writes') ORDER BY key`,
 		),
 		db.prepare(`SELECT COALESCE(CAST((SELECT value FROM meta WHERE key = 'sent') AS INTEGER), 0) AS n`),
+		db.prepare(`SELECT value FROM meta WHERE key = '${SEEN_KEY}'`),
 	]);
 	const names = new Map<string, string>([
 		...config.checks.map((c) => [c.id, c.name] as const),
@@ -173,6 +177,7 @@ export async function attention(db: D1Database, config: Instance): Promise<Atten
 				first: Number(r.first_at),
 				last: Number(r.last_at),
 				open: r.open === 1,
+				ref: `${r.id}\0${r.key}`,
 			});
 	}
 	for (const r of open.results) {
@@ -184,6 +189,7 @@ export async function attention(db: D1Database, config: Instance): Promise<Atten
 				first: Number(r.since),
 				last: Number(r.since),
 				open: true,
+				ref: id,
 			});
 	}
 	const items = [...kept.values()];
@@ -207,5 +213,6 @@ export async function attention(db: D1Database, config: Instance): Promise<Atten
 		closed: items.length - standing,
 		sent: Number(sent.results[0].n),
 		dead,
+		seen: seen.results.length > 0 ? JSON.parse(String(seen.results[0].value)) : null,
 	};
 }

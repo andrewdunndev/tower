@@ -1,7 +1,7 @@
 import { EmailMessage } from "cloudflare:email";
 import type { Check, Instance } from "../../tools/schema.ts";
 import { hint } from "./http.ts";
-import { MINUTE_MS } from "./limits.ts";
+import { DAY_MS, MINUTE_MS } from "./limits.ts";
 
 export interface Pending {
 	at: number;
@@ -164,6 +164,7 @@ export interface Item {
 	first: number;
 	last: number;
 	open: boolean;
+	ref?: string;
 }
 
 export interface Attention {
@@ -175,6 +176,8 @@ export interface Attention {
 	closed: number;
 	sent: number;
 	dead: number;
+	// What the last sent digest listed as needing attention (see `needs`); null before any was sent.
+	seen?: string[] | null;
 }
 
 export const NONE: Attention = { lines: [], items: [], need: 0, up: 0, total: 0, closed: 0, sent: 0, dead: 0 };
@@ -263,11 +266,30 @@ function body(config: Instance, p: Pending, a: Attention): string[] {
 	const out = [`${clip(config.title)} - ${c.date(p.at)} - ${a.need === 0 ? "all up" : `${a.need} need attention`}`];
 	out.push(`Times ${c.zone(p.at)}.`);
 	if (a.lines.length || open.length) {
+		const seen = new Set(a.seen ?? []);
+		const fresh = (key: string) => !seen.has(key);
+		const added = open.filter((i) => fresh(`I:${i.ref ?? i.title}`));
+		const standing = open.filter((i) => !fresh(`I:${i.ref ?? i.title}`));
+		const brought = a.lines.filter((l) => fresh(`L:${line(l)}`));
+		const old = a.lines.filter((l) => !fresh(`L:${line(l)}`));
+		const labeled = (brought.length > 0 || added.length > 0) && (old.length > 0 || standing.length > 0);
+		const age = (i: Item) => `day ${Math.floor((p.at - i.first) / DAY_MS) + 1}`;
+		const emit = (lines: string[], items: Item[], aged: boolean) => {
+			for (const l of lines) out.push(...wrap("- ", clip(line(l), 300)));
+			for (const i of items.slice(0, ITEM_LINES))
+				out.push(
+					...bullet(
+						text(i),
+						`${i.n > 1 ? `fired ${i.n}x, ` : ""}open since ${c.at(i.first)}${aged ? `, ${age(i)}` : ""}`,
+					),
+				);
+			if (items.length > ITEM_LINES) out.push(`  and ${items.length - ITEM_LINES} more`);
+		};
 		out.push("", "NEEDS ATTENTION");
-		for (const l of a.lines) out.push(...wrap("- ", clip(line(l), 300)));
-		for (const i of open.slice(0, ITEM_LINES))
-			out.push(...bullet(text(i), `${i.n > 1 ? `fired ${i.n}x, ` : ""}open since ${c.at(i.first)}`));
-		if (open.length > ITEM_LINES) out.push(`  and ${open.length - ITEM_LINES} more`);
+		if (labeled) out.push("NEW");
+		emit(brought, added, false);
+		if (labeled) out.push("STANDING");
+		emit(old, standing, true);
 	}
 	if (resolved.length || warnings.length) {
 		out.push("", "RESOLVED SINCE LAST DIGEST");
@@ -311,6 +333,23 @@ function fold(a: Attention): Attention {
 		if (long.open) need--;
 	}
 	return { ...a, need, items: items.filter((i) => !twins.has(i)) };
+}
+
+// What a digest lists as needing attention, one string per down check or self-check line and per open key.
+function needs(a: Attention): string[] {
+	return [...a.lines.map((l) => `L:${line(l)}`), ...a.items.filter((i) => i.open).map((i) => `I:${i.ref ?? i.title}`)];
+}
+
+// A digest is worth sending when a key closed since the last one, or what needs attention differs from it.
+export function digestState(report: Attention): { send: boolean; seen: string } {
+	const now = needs(fold(report)).sort();
+	const before = [...(report.seen ?? [])].sort();
+	const send =
+		report.seen == null ||
+		report.items.some((i) => !i.open) ||
+		now.length !== before.length ||
+		now.some((n, i) => n !== before[i]);
+	return { send, seen: JSON.stringify(now) };
 }
 
 function digest(config: Instance, p: Pending, report: Attention): [string, string] {

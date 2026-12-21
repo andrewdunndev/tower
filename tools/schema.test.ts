@@ -118,6 +118,18 @@ describe("instance", () => {
 			expect(messages(withRelays({ ...relay, maintenance: "yes" })).length).toBeGreaterThan(0);
 		});
 
+		it("defaults recovery to true on a relay and a check, and takes a boolean", () => {
+			expect(instanceSchema.parse(withRelays(relay)).relays[0].recovery).toBe(true);
+			expect(instanceSchema.parse(withRelays({ ...relay, recovery: false })).relays[0].recovery).toBe(false);
+			expect(messages(withRelays({ ...relay, recovery: "no" })).length).toBeGreaterThan(0);
+			const checks = instanceSchema.parse({
+				...fixture,
+				checks: [{ ...fixture.checks[0], recovery: false }, ...fixture.checks.slice(1)],
+			}).checks;
+			expect(checks[0].recovery).toBe(false);
+			expect(checks[1].recovery).toBe(true);
+		});
+
 		it("rejects a relay that is both digest_only and maintenance", () => {
 			const both = { ...withRelays({ ...relay, digest_only: true, maintenance: true }), digest: "07:30" };
 			expect(messages(both)).toEqual(["A relay is either digest_only or maintenance, not both."]);
