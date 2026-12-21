@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { hint, probeHttp } from "../src/http.ts";
+import { hint } from "../src/cause.ts";
+import { probeHttp } from "../src/http.ts";
 import { message } from "../src/mail.ts";
 import type { Deps } from "../src/probe.ts";
 import { makeConfig, respond, web } from "./util.ts";
@@ -23,7 +24,7 @@ describe("tunnel classifier", () => {
 
 	it("puts the hint in the alert body", () => {
 		const [subject, text] = message(check(), { at: 0, key: "", kind: "down", since: 0, reason: "HTTP 530" });
-		expect(subject).toBe("DOWN: Web");
+		expect(subject).toBe("DOWN: Web, no route to origin");
 		expect(text).toContain("tunnel connector down or origin DNS error");
 		expect(text).toContain(check().url);
 	});

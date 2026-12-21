@@ -1,5 +1,6 @@
 import { connect } from "cloudflare:sockets";
 import type { Check, Instance } from "../../tools/schema.ts";
+import { type Down, downSet } from "./cause.ts";
 import { judgeBeat } from "./heartbeat.ts";
 import type { Sample } from "./latency.ts";
 import { CONCURRENCY, DAY_MS, DB_MARGIN_MS, MINUTE_MS, SKEW_MS } from "./limits.ts";
@@ -193,7 +194,7 @@ export async function tick(
 			timed.push({ at: writes.length, sample: { check: check.id, at: t, ms, ok: outcome.verdict === "ok" } });
 		writes.push(
 			env.DB.prepare(
-				`UPDATE state SET avail = ?3, degraded = ?4, fails = ?5, passes = ?6, since = ?7, last_conclusive = COALESCE(?8, last_conclusive), last_run = ?9, reason = ?10, config_error = ?11, mailed = ?12, recent = ?13 WHERE "check" = ?1 AND slot = ?2`,
+				`UPDATE state SET avail = ?3, degraded = ?4, fails = ?5, passes = ?6, since = ?7, last_conclusive = COALESCE(?8, last_conclusive), last_run = ?9, reason = CASE WHEN ?14 THEN reason ELSE ?10 END, config_error = ?11, mailed = ?12, recent = ?13 WHERE "check" = ?1 AND slot = ?2`,
 			).bind(
 				check.id,
 				row.slot,
@@ -208,6 +209,8 @@ export async function tick(
 				outcome.verdict === "config-error" ? 1 : 0,
 				mail ? (next.avail ? 1 : 0) : row.mailed,
 				JSON.stringify(recent),
+				// A check still down keeps the reason it failed with through a pass or an inconclusive run.
+				!next.avail && outcome.verdict !== "down" ? 1 : 0,
 			),
 		);
 		if (!conclusive) continue;
@@ -399,11 +402,21 @@ async function send(env: RunEnv, config: Instance, until: number, now: () => num
 			? JSON.stringify(["transition", latestKind.get(JSON.stringify([r.check, addr(r)])), addr(r)])
 			: JSON.stringify([r.check, relayIds.has(r.check) ? null : r.key, addr(r)]),
 	);
+	// Read once and shared by every mail of this drain; null when a DOWN mail's read failed.
+	let down: Down[] | null | undefined;
 	for (const rows of groups.values()) {
 		if (rows.every((r) => r.next_at > now() + SKEW_MS)) continue;
 		const digest = rows[0].kind === "digest";
 		const cut = digest ? now() : 0;
-		const report = digest ? await attention(env.DB, config) : NONE;
+		const report = digest ? await attention(env.DB, config, down) : NONE;
+		if (digest) down = report.down;
+		else if (rows[rows.length - 1].kind === "down" && down === undefined) {
+			// The mail matters more than its context: without the read it goes out plain.
+			down = await downSet(env.DB, config).catch((e) => {
+				console.error("tower: down checks not read:", e);
+				return null;
+			});
+		}
 		const { send: worth, seen } = digest ? digestState(report) : { send: true, seen: "" };
 		if (!worth) {
 			// Nothing new since the last digest: no mail, and no row left to retry.
@@ -412,7 +425,7 @@ async function send(env: RunEnv, config: Instance, until: number, now: () => num
 				.run();
 			continue;
 		}
-		const composed = compose(config, rows, report);
+		const composed = compose(config, rows, report, down, addr(rows[0]));
 		if (!composed) continue;
 		if (now() + SEND_TIMEOUT_MS + DB_MARGIN_MS > until) return;
 		const rowids = JSON.stringify(rows.map((r) => r.rowid));

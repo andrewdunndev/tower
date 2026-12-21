@@ -168,6 +168,7 @@ describe("digest", () => {
 				"",
 				"NEEDS ATTENTION",
 				"- DOWN: Web",
+				"  HTTP 500 since Thu 07:00",
 				"- SELF-CHECK: Cloudflare API token",
 				"- MAIL: 1 unsent",
 				"- MAIL: 1 dead",

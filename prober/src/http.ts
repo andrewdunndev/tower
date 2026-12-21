@@ -72,12 +72,3 @@ export async function probeHttp(c: HttpCheck, d: Deps): Promise<Outcome> {
 		};
 	}
 }
-
-export function hint(reason: string | null): string {
-	if (reason === "timeout" || reason === "HTTP 522" || reason === "HTTP 523") return "the origin or its uplink is dark";
-	if (reason === "HTTP 521") return "the host is up but refused the connection";
-	if (reason === "HTTP 525" || reason === "HTTP 526") return "TLS between Cloudflare and the origin failed";
-	if (reason === "HTTP 530") return "Cloudflare cannot reach the origin (tunnel connector down or origin DNS error)";
-	if (reason === "HTTP 502") return "the origin behind the tunnel is down";
-	return "";
-}
