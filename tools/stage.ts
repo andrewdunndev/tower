@@ -48,7 +48,6 @@ function outsideConfig(name: string, here: (path: string) => string) {
 function wranglerConfigs(name: string, out: string, outside: boolean) {
 	const here = (path: string) => relative(out, join(root, path));
 	const prober = readConfig("prober");
-	const page = readConfig("page");
 	return {
 		"prober.wrangler.json": {
 			...prober,
@@ -59,12 +58,6 @@ function wranglerConfigs(name: string, out: string, outside: boolean) {
 				database_name: name,
 				migrations_dir: here("prober/migrations"),
 			})),
-		},
-		"page.wrangler.json": {
-			...page,
-			name: `${name}-page`,
-			main: here(`page/${page.main}`),
-			services: page.services.map((s: object) => ({ ...s, service: `${name}-prober` })),
 		},
 		...(outside && { "outside.wrangler.json": outsideConfig(name, here) }),
 	};

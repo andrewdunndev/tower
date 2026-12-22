@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import fixture from "../test/fixture/tower.json";
 import { instanceSchema, type Note, publicNote, unknownIds } from "./schema.ts";
 import { stage } from "./stage.ts";
@@ -53,15 +53,26 @@ const stageNamed = (name: string, extra: object = {}) => {
 	const out = mkdtempSync(join(tmpdir(), "tower-out-"));
 	stage(dir, out);
 	const read = (f: string) => JSON.parse(readFileSync(join(out, f), "utf8"));
-	return { out, read, prober: read("prober.wrangler.json"), page: read("page.wrangler.json") };
+	return { out, read, prober: read("prober.wrangler.json") };
+};
+
+/** page/cloudflare.config.ts as the build evaluates it for an instance of this name. */
+const pageNamed = async (name: string) => {
+	vi.resetModules();
+	vi.doMock("../.tower/tower.json", () => ({ default: { ...fixture, name } }));
+	vi.doMock("../prober/src/index.ts", () => ({}));
+	const { default: config } = await import(join(import.meta.dirname, "../page/cloudflare.config.ts"));
+	return config.worker;
 };
 
 describe("resource names", () => {
-	it("derive from the instance name and do not overlap between instances", () => {
-		const names = ["a", "tower"].map((n) => {
-			const { prober, page } = stageNamed(n);
-			return [prober.name, page.name, page.services[0].service, prober.d1_databases[0].database_name];
-		});
+	it("derive from the instance name and do not overlap between instances", async () => {
+		const names = [];
+		for (const n of ["a", "tower"]) {
+			const { prober } = stageNamed(n);
+			const page = await pageNamed(n);
+			names.push([prober.name, page.name, page.env.TOWER.worker.name, prober.d1_databases[0].database_name]);
+		}
 		expect(names).toEqual([
 			["a-prober", "a-page", "a-prober", "a"],
 			["tower-prober", "tower-page", "tower-prober", "tower"],
@@ -78,17 +89,21 @@ describe("resource names", () => {
 		expect(prober.version_metadata).toEqual({ binding: "VERSION" });
 	});
 
-	it("carries the minute cron and TOWER into the staged page", () => {
-		const { page } = stageNamed("tower");
-		expect(page.triggers.crons).toEqual(["* * * * *"]);
-		expect(page.send_email).toBeUndefined();
-		expect(page.services[0].binding).toBe("TOWER");
+	it("gives the page the domain's route, the minute cron and no binding but TOWER", async () => {
+		const page = await pageNamed("tower");
+		expect(page.triggers).toEqual([
+			{ type: "fetch", pattern: `${fixture.domain}/*` },
+			{ type: "scheduled", schedule: "* * * * *" },
+		]);
+		expect(Object.keys(page.env)).toEqual(["TOWER"]);
+		expect(page.env.TOWER.exportName).toBe("Tower");
+		expect(page.workersDev).toBe(false);
+		expect(page.previewUrls).toBe(false);
 	});
 
 	it("resolve paths relative to the generated file", () => {
-		const { out, prober, page } = stageNamed("tower");
+		const { out, prober } = stageNamed("tower");
 		expect(existsSync(join(out, prober.main))).toBe(true);
-		expect(existsSync(join(out, page.main))).toBe(true);
 		expect(existsSync(join(out, prober.d1_databases[0].migrations_dir, "0001_init.sql"))).toBe(true);
 	});
 });

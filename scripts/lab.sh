@@ -1,5 +1,5 @@
 #!/bin/bash
-# The prober, page and outside watcher under wrangler dev with a local D1, the example instance pointed at a target served here: a fast
+# The prober and outside watcher under wrangler dev and the built page under astro preview, with a local D1, the example instance pointed at a target served here: a fast
 # check and a check whose target never answers. One scheduled kick starts the prober's Durable Object alarm, which runs the probes. Run from the repo root after npm ci.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -12,7 +12,7 @@ for port in $T $P $G $O $I $((I + 1)) $((O + I - P)); do
 	fi
 done
 work=$(mktemp -d) pids=""
-export WRANGLER_SEND_METRICS=false WRANGLER_REGISTRY_PATH=$work/registry
+export WRANGLER_SEND_METRICS=false CLOUDFLARE_DEV_REGISTRY_PATH=$work/registry
 stop() {
 	for p in $pids; do kill -- -"$p" 2>/dev/null || true; done
 	wait 2>/dev/null || true
@@ -55,8 +55,12 @@ dev() {
 		> "$work/$dir.log" 2>&1 < /dev/null &
 	pids="$pids $!"
 }
+page() {
+	(cd page && exec "$PWD/../node_modules/.bin/astro" preview --ignore-lock --host 127.0.0.1 --port "$G") > "$work/page.log" 2>&1 < /dev/null &
+	pids="$pids $!"
+}
 dev prober $P -c ../.tower/prober.wrangler.json --persist-to "$work/state"
-dev page $G --persist-to "$work/page-state"
+page
 page=$!
 dev outside $O -c ../.tower/outside.wrangler.json --persist-to "$work/outside-state"
 logs() {
@@ -98,7 +102,7 @@ ok "no mail after one failing tick" 0 "$(watched 'OUTSIDE CHECK FAILING')"
 watch $((w + 60000))
 watch $((w + 120000))
 ok "one failing mail" 1 "$(watched 'OUTSIDE CHECK FAILING')"
-dev page $G --persist-to "$work/page-state"
+page
 up "http://127.0.0.1:$G/favicon.svg"
 
 echo "== one kick; the alarm runs the probes, the slow target holds the run to its 20 s budget"

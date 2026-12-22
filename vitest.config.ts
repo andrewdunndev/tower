@@ -2,12 +2,13 @@ import { readdirSync, readFileSync } from "node:fs";
 import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
 
-const built = "page/dist/server";
+const output = "page/.cloudflare/output/v1/workers/default";
+const built = `${output}/bundle`;
 const pageModules = readdirSync(built, { recursive: true, encoding: "utf8" })
 	.filter((f) => f.endsWith(".mjs"))
 	.map((path) => ({ type: "ESModule" as const, path, contents: readFileSync(`${built}/${path}`, "utf8") }));
 
-const compatibilityDate = JSON.parse(readFileSync(`${built}/wrangler.json`, "utf8")).compatibility_date;
+const { compatibilityDate } = JSON.parse(readFileSync(`${output}/worker.config.json`, "utf8"));
 
 const migrations = await readD1Migrations("./prober/migrations");
 
@@ -41,7 +42,7 @@ export default defineConfig({
 				],
 				test: {
 					name: "workers",
-					css: { include: [/page\/dist\/client\/_astro\/.*\.css/] },
+					css: { include: [/page\/\.cloudflare\/output\/v1\/workers\/default\/assets\/_astro\/.*\.css/] },
 					include: ["prober/test/**/*.test.ts", "page/test/**/*.test.ts", "outside/test/**/*.test.ts"],
 					globalSetup: ["./prober/test/listener.ts"],
 					setupFiles: ["./prober/test/setup.ts"],

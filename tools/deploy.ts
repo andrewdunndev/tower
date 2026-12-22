@@ -27,11 +27,10 @@ function main() {
 	}
 	const wrangler = (cwd: string, ...args: string[]) => run(bin, args, join(root, cwd));
 
-	let domain: string;
 	let name: string;
 	let outside: boolean;
 	try {
-		({ domain, name, outside } = stage(instance));
+		({ name, outside } = stage(instance));
 	} catch (e) {
 		if (!(e instanceof StageError)) throw e;
 		console.error(e.message);
@@ -50,7 +49,7 @@ function main() {
 		else wrangler("prober", "deploy", ...config, ...opts);
 	}
 	run("npm", ["run", "build", "-w", "page"]);
-	wrangler("page", "deploy", "--route", `${domain}/*`, ...opts);
+	run(join(root, "node_modules/.bin/cf"), ["deploy", "--prebuilt", ...opts], join(root, "page"));
 	if (outside) wrangler("outside", "deploy", "-c", "../.tower/outside.wrangler.json", ...opts);
 }
 
