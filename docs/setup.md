@@ -46,7 +46,7 @@ export CLOUDFLARE_ACCOUNT_ID=<account id>
 npm run deploy -- path/to/instance
 ```
 
-Authenticate wrangler with `npx wrangler login` or `CLOUDFLARE_API_TOKEN`. An API token needs Account Workers Scripts Edit and D1 Edit, and Zone Workers Routes Edit on the zone.
+Set `CLOUDFLARE_API_TOKEN`, or log in twice: `npx wrangler login` for the prober and the outside watcher, `npx cf auth login` for the page. An API token needs Account Workers Scripts Edit and D1 Edit, and Zone Workers Routes Edit on the zone.
 
 The command validates the instance, applies D1 migrations, deploys the prober, builds the page and deploys it on the instance `domain`. On the first deploy the prober creates the D1 database and the migrations follow. A `SELF-CHECK FAILING: database writes` mail in that minute is spurious. `--dry-run` validates, builds and bundles without deploying, and needs no account id or credentials. Services show as unknown until the first round. The page Worker also carries a minute cron.
 
