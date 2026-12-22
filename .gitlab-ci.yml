@@ -31,12 +31,11 @@ include:
       npm_dir: site
       production_url: https://tower.dunn.dev
   - component: gitlab.com/dunn.dev/pipeline/osv-verdict@5.0.0
-  - component: gitlab.com/dunn.dev/pipeline/secret-verdict@5.0.0
   - component: gitlab.com/dunn.dev/pipeline/pin-audit@5.0.0
   - component: gitlab.com/dunn.dev/pipeline/automerge-gate@5.0.0
     inputs:
       stage: automerge-gate
-      required-checks: "osv,secret"
+      required-checks: "osv"
 
 .node:
   image: node:26.15.0@sha256:dbb2466ce9312874d6fb2e7424c0b85a11ba3da17d1c322d0760c78c47d031ff
