@@ -11,8 +11,12 @@ import { instanceSchema } from "../../tools/schema.ts";
 // The page worker serves no assets under test, so read what the build wrote, keyed by the URL the page links.
 const built = Object.fromEntries(
 	Object.entries(
-		import.meta.glob("../dist/client/_astro/*.{css,svg}", { query: "?raw", import: "default", eager: true }),
-	).map(([path, text]) => [path.replace("../dist/client", ""), text as string]),
+		import.meta.glob("../.cloudflare/output/v1/workers/default/assets/_astro/*.{css,svg}", {
+			query: "?raw",
+			import: "default",
+			eager: true,
+		}),
+	).map(([path, text]) => [path.replace(/^.*\/assets/, ""), text as string]),
 );
 
 const pages = env as unknown as { PAGE: Fetcher; STUB: Fetcher };

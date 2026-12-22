@@ -64,7 +64,7 @@ worker-dry-run:
   stage: build
   needs: []
   script:
-    - WRANGLER_SEND_METRICS=false npm run deploy -- example --dry-run
+    - WRANGLER_SEND_METRICS=false CF_SEND_TELEMETRY=false npm run deploy -- example --dry-run
 
 lab:
   extends: .node
