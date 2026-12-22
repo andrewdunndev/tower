@@ -27,6 +27,6 @@ These jobs gate a merge request:
 - `test` runs `npm run check`.
 - `lab` runs `bash scripts/lab.sh`: the Workers under `wrangler dev` with a local D1, through a slow check and the outside watcher.
 - `worker-dry-run` runs `npm run deploy -- example --dry-run`.
-- `osv-verdict` records OSV advisories new in the change and `automerge-gate` fails on them; `secret-verdict` fails on a committed secret, `pin-audit` on an image pin Renovate cannot track.
+- `osv-verdict` records OSV advisories new in the change and `automerge-gate` fails on them; `pin-audit` fails on an image pin Renovate cannot track.
 
 `reference-check` is the maintainer's own conformance job against their repository standards, `.deviations.yaml` records its waivers, and neither applies to contributions.
