@@ -19,8 +19,8 @@
 		"plan": "node tools/plan.ts"
 	},
 	"devDependencies": {
-		"@biomejs/biome": "2.6.10",
-		"@cloudflare/vitest-plugin": "1.11.3",
+		"@biomejs/biome": "2.6.12",
+		"@cloudflare/vitest-plugin": "1.13.2",
 		"@emnapi/runtime": "2.0.0-beta.3",
 		"@types/node": "26.6.12",
 		"typescript": "6.0.3",
