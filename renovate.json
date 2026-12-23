@@ -1,0 +1,11 @@
+{
+	"$schema": "https://docs.renovatebot.com/renovate-schema.json",
+	"extends": ["gitlab>dunn.dev/pipeline:renovate-config"],
+	"packageRules": [
+		{
+			"description": "@emnapi/runtime stays at 2.0.0-beta.3: @astrojs/astro2tsx 0.1.6 depends on that exact version and @napi-rs/wasm-runtime 1.2.7 does not accept 2.0.0-rc.1 as a peer, so npm drops astro2tsx from the lockfile and astro check fails. Remove this rule, and move the pin, when astro2tsx asks for a newer emnapi.",
+			"matchPackageNames": ["@emnapi/runtime"],
+			"enabled": false
+		}
+	]
+}
