@@ -10,9 +10,9 @@
 	"dependencies": {
 		"@astrojs/cloudflare": "15.0.1",
 		"@astrojs/markdown-satteri": "0.5.1",
-		"@fontsource-variable/archivo": "6.0.2",
-		"@fontsource-variable/inter": "6.0.2",
-		"@fontsource-variable/jetbrains-mono": "6.0.2",
+		"@fontsource-variable/archivo": "6.0.3",
+		"@fontsource-variable/inter": "6.0.3",
+		"@fontsource-variable/jetbrains-mono": "6.0.3",
 		"astro": "7.5.8"
 	},
 	"devDependencies": {
